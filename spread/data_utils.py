@@ -1,0 +1,180 @@
+import h5py 
+import os
+import torch
+from torch.utils.data import DataLoader, TensorDataset
+from torch.utils.data import random_split
+import numpy as np
+# from psfcraft.utils import get_path_data
+
+import os
+# Environment variable pointing where the datasets and models are stored.
+# global_path = "/datadec/cppm/sauniere/"
+global_path = os.environ.get('GLOBAL_PATH')
+# global_path = "/renoir/sauniere/Desktop/Thesis/Modules/psfcraft/data"
+
+get_path_data = lambda optics_name,optics_version : os.path.join(global_path,"PSFCraft",optics_name,'v'+optics_version)
+get_path_model = lambda optics_name,optics_version : os.path.join(global_path,"PSFZerNet",optics_name,'v'+optics_version)
+
+
+def filemaker(optics_name="NewtonianTelescope", optics_version="1_3", 
+              psf_size="32", num_psfs="1e5", N_orders="21", 
+              chromatism="M", wavelength="1000"):
+    dict_params = {
+        "optics_name": optics_name,
+        "optics_version": optics_version,
+        "psf_size": psf_size,
+        "num_psfs": num_psfs,
+        "N_orders": N_orders,
+        "chromatism": chromatism,
+        "wavelength": wavelength
+    }
+    filename = f"{dict_params['optics_name']}_"+\
+               f"v{dict_params['optics_version']}_"+\
+               f"N{dict_params['psf_size']}_"+\
+               f"P{dict_params['num_psfs']}_"+\
+               f"J{dict_params['N_orders']}_"+\
+               f"Ch{dict_params['chromatism']}_"+\
+               f"W{dict_params['wavelength']}nm.hdf5"
+    return dict_params,filename
+
+class PSF_Reader:
+    def __init__(self, optics_name="NewtonianTelescope", optics_version="1_3",
+                 psf_size=32, num_psfs="1e5", N_orders="21", 
+                 chromatism="M", wavelength="1000",
+                 oversampled=False, scale=1):
+        self.optics_name = optics_name
+        self.optics_version = optics_version
+        self.psf_size = psf_size
+        self.num_psfs = num_psfs
+        self.N_orders = N_orders
+        self.chromatism = chromatism
+        self.wavelength = wavelength
+        self.oversampled = oversampled
+        self.scale = scale
+        self.min_J = 1
+
+        dict_params,filename_psfs = filemaker(optics_name=optics_name, optics_version=optics_version,
+                                  psf_size=psf_size, num_psfs=num_psfs, N_orders=N_orders,
+                                  chromatism=chromatism, wavelength=wavelength)
+        self.dict_params = dict_params
+        self.filename_psfs = filename_psfs
+        print(f"Reading PSFs from file: {filename_psfs}")
+
+        self.filepath = os.path.join(get_path_data(self.optics_name, self.optics_version), filename_psfs)
+        if not os.path.isfile(self.filepath):
+            raise FileNotFoundError(f"File not found: {self.filepath}")
+
+        self.load_metadata()
+        self.N_orders = self.max_J - self.min_J
+
+    def load_metadata(self):
+        with h5py.File(self.filepath, 'r') as file:
+            metadata_group = file['METADATA']
+            for key in metadata_group.keys():
+                setattr(self, key, metadata_group[key][()])
+            if self.chromatism == 'poly':
+                self.sampling_wl = metadata_group['sampling_wl'][()]
+            else:
+                self.source = metadata_group['wavelength'][()]
+
+    def get_psfs_weights(self):
+        print('Retrieving the PSFs and weights.')
+        with h5py.File(self.filepath, 'r') as file:
+            step = int(1 / self.scale)  # To extract a portion of the dataset respecting the scale
+            if self.oversampled:
+                psfs_dataset = file['DATA']['all_psfs_oversamp'][()]
+            else:
+                psfs_dataset = file['DATA']['all_psfs'][()]
+            weights_dataset = file['DATA']['all_weights'][()]
+
+            psfs = psfs_dataset[::step]
+            weights = weights_dataset[::step]
+        return psfs, weights
+
+    def normalize_psfs(self, psfs):
+        return (psfs - psfs.min()) / (psfs.max() - psfs.min())
+
+    def normalize_coefficients(self, coefficients):
+        return coefficients / coefficients.max()
+
+    def add_noise(self, psfs, noise_level=0.1):
+        """
+        Adds Gaussian noise to the PSFs.
+        """
+        noise = np.random.normal(0, noise_level, psfs.shape)
+        noisy_psfs = psfs + noise
+        return np.clip(noisy_psfs, 0, 1)
+
+    def preprocess(self, noise_level=None):
+        """
+        Takes as input the PSFs and weights and returns the normalized datasets.
+        If noise_level is provided, noise is added to the PSFs.
+        """
+        clean_psfs_dataset, weights_dataset = self.get_psfs_weights()
+
+        # Ensure PSFs are 32x32 and shaped (N, 1, 32, 32)
+        clean_psfs_dataset = clean_psfs_dataset.reshape((-1, 1, 32, 32))
+        weights_dataset = weights_dataset[:, 1:]  # Remove the 0 value for all piston from weights
+
+        # Normalize PSFs and weights
+        clean_psfs_dataset = self.normalize_psfs(clean_psfs_dataset)
+        weights_dataset = self.normalize_coefficients(weights_dataset)
+
+        print("Data retrieved and normalized.")
+
+        # Add noise to the dataset if noise_level is specified
+        if noise_level is not None:
+            noisy_psfs_dataset = self.add_noise(clean_psfs_dataset, noise_level)
+            return clean_psfs_dataset, noisy_psfs_dataset, weights_dataset
+
+        return clean_psfs_dataset, None, weights_dataset  # Return None for noisy if no noise is added
+
+    def get_dataset(self, noise_level=None):
+        """
+        Prepares and returns the training and test datasets.
+        If noise_level is provided, adds noise to the entire dataset before splitting.
+        Returns clean PSFs, noisy PSFs (if noise_level is provided), along with the weights.
+        """
+        clean_psfs_dataset, noisy_psfs_dataset, weights_dataset = self.preprocess(noise_level=noise_level)
+
+        # Convert to PyTorch tensors
+        clean_psfs_tensor = torch.tensor(clean_psfs_dataset, dtype=torch.float32)
+        weights_tensor = torch.tensor(weights_dataset, dtype=torch.float32)
+
+        if noise_level is not None:
+                noisy_psfs_tensor = torch.tensor(noisy_psfs_dataset, dtype=torch.float32)
+                return TensorDataset(clean_psfs_tensor, noisy_psfs_tensor, weights_tensor)
+
+        return TensorDataset(clean_psfs_tensor, weights_tensor)
+
+    def get_dataloaders(self, batch_size=32, test_size=0.1, noise_level=None, shuffle=True):
+        """
+        Returns DataLoader objects for training and testing datasets.
+
+        Parameters:
+        - batch_size: The size of batches to be used by the DataLoader.
+        - test_size: The fraction of the dataset to use for testing.
+        - noise_level: Adds noise to the PSF images if provided.
+        - shuffle: Whether to shuffle the training data in the DataLoader.
+
+        Returns:
+        - train_loader: DataLoader for the training set.
+        - test_loader: DataLoader for the test set.
+        """
+        full_dataset = self.get_dataset(noise_level=noise_level)
+
+        # Split the data into train and test sets
+        train_size = int((1 - test_size) * len(full_dataset))
+        test_size = len(full_dataset) - train_size
+        print(f"Train size: {train_size}, Test size: {test_size}")
+
+        # Random split into training and test sets for clean PSFs
+        train_dataset, test_dataset = random_split(full_dataset, [train_size, test_size])
+
+        # Create DataLoaders
+        train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=shuffle)
+        test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
+
+        return train_loader, test_loader
+
+

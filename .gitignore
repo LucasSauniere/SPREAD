@@ -1,0 +1,52 @@
+# Python
+notebooks/.ipynb_checkpoints/
+__pycache__/
+__pycache__/*
+spread/__pycache__/
+checkpoints/
+*.pyc
+*.pyo
+*.pyd
+*.pyz
+*.pyw
+*.pyc
+
+# Data 
+data/
+
+# Compiled source
+*.com
+*.class
+*.dll
+*.exe
+*.o
+*.so
+
+# Temporary files
+*.swp
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Virtual environments
+venv/
+.env/
+
+# Nix
+result/
+*.drv
+*.log
+
+# Guix
+/gnu/store/
+
+# Build and documentation
+build/
+docs/_build/
