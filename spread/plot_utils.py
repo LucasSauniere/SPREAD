@@ -23,6 +23,40 @@ def plot_images(images, num_images=6):
 generate_groups = lambda N_orders: [list(range(N_orders)[sum(range(i)):sum(range(i+1))]) \
                     for i in range(1, N_orders) if sum(range(i))<N_orders][1:]
 
+from torchvision.utils import make_grid
+def normalize_im(images):
+    shape = images.shape
+    images = images.view(shape[0], -1)
+    images -= images.min(1, keepdim=True)[0]
+    images /= images.max(1, keepdim=True)[0]
+    return images.view(shape)
+
+def show_images(batches, titles=None):
+    # Ensure batches is a list
+    if not isinstance(batches, list):
+        batches = [batches]
+
+    num_batches = len(batches)
+    fig, axs = plt.subplots(1, num_batches, figsize=(num_batches * 8, 8))
+
+    if titles is None:
+        titles = [""] * num_batches
+
+    for i, batch in enumerate(batches):
+        # Move the tensor to CPU and convert to NumPy array before plotting
+        batch = batch.cpu()
+        im = torch.permute(make_grid(normalize_im(batch)), (1, 2, 0))
+
+        if num_batches == 1:
+            axs.imshow(im)
+            axs.set_title(titles[i])
+            axs.axis('off')
+        else:
+            axs[i].imshow(im)
+            axs[i].set_title(titles[i])
+            axs[i].axis('off')
+    plt.show()
+
 
 class Predictions:
     def __init__(self, model, device, dataloader, noise_level, PLOTS_PATH=None, FILENAME_PSFS=None):
@@ -172,7 +206,6 @@ class Predictions:
                 ax.text(j, i, f"{corr_matrix[i, j]:.2f}", ha='center', va='center', color='black', fontsize=6)
 
         offset = -1.5
-        generate_groups = lambda N_orders: [list(range(N_orders)[sum(range(i)):sum(range(i+1))]) for i in range(1, N_orders) if sum(range(i))<N_orders][1:]
         for group in generate_groups(self.N_orders+1):
             start, end = group[0], group[-1]
             start, end = start +offset , end +offset 

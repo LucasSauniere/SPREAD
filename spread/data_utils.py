@@ -88,12 +88,19 @@ def display_datasets(optics_name='', optics_version='', psf_size='', num_psfs=''
     if not datasets:
         print('No datasets available.')
         return
-    print("""\
-                  _           _ _      _    _          _      _                _       
-                 /_\__ ____ _(_) |__ _| |__| |___   __| |__ _| |_ __ _ ___ ___| |_ ___ 
-                / _ \ V / _` | | / _` | '_ \ / -_) / _` / _` |  _/ _` (_-</ -_)  _(_-< 
-               /_/ \_\_/\__,_|_|_\__,_|_.__/_\___| \__,_\__,_|\__\__,_/__/\___|\__/__/                                          
-          """)
+    # # Deprecated as it raises an error when running the script.
+    # print("""
+    #               _           _ _      _    _          _      _                _       
+    #              /_\__ ____ _(_) |__ _| |__| |___   __| |__ _| |_ __ _ ___ ___| |_ ___ 
+    #             / _ \ V / _` | | / _` | '_ \ / -_) / _` / _` |  _/ _` (_-</ -_)  _(_-< 
+    #            /_/ \_\_/\__,_|_|_\__,_|_.__/_\___| \__,_\__,_|\__\__,_/__/\___|\__/__/                                          
+    #       """)
+    # Previous print replaced by :
+    try : 
+        from art import tprint 
+        tprint("Available datasets")
+    except :
+        print("Available datasets")
     print(f"{'Optics Name':<20} | {'Version':<8} | {'PSF Size':<8} | {'Num PSFs':<8} | {'N Orders':<8} | {'Chromatism':<15}")
     print('-' * 100)
     

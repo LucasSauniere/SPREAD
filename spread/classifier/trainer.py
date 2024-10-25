@@ -28,7 +28,7 @@ class Trainer_Classifier:
                     
                     self.optimizer.zero_grad()
                     
-                    with autocast():
+                    with autocast(device_type='cuda' if torch.cuda.is_available() else 'cpu'):
                         predicted_coeffs = self.model(images)
                         coeff_loss = self.loss_fn(predicted_coeffs, labels)
                         total_loss = coeff_loss
