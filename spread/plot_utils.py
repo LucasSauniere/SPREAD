@@ -405,7 +405,6 @@ class Predictions:
         plt.suptitle('Hexbin Plot of True vs. Predicted Coefficients for each radial order')
         if self.save_plots:
             plt.savefig(self.PLOTS_PATH+'PredRadial_'+self.save_name, dpi=300, transparent=transparent)
-        
         plt.show()
         
     def plot_all(self):
