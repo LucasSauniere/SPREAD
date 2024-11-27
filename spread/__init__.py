@@ -1,4 +1,9 @@
+
 from .data_utils import PSF_Reader,display_datasets
+
+import matplotlib.pyplot as plt
+# Set default font size
+plt.rcParams['font.size'] = 18
 
 # from spread.gaussian_diffusion import GaussianDiffusion, Unet
 # from spread.weighted_objective_gaussian_diffusion import WeightedObjectiveGaussianDiffusion
