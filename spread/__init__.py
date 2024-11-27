@@ -1,4 +1,4 @@
-from .data_utils import PSF_Reader
+from .data_utils import PSF_Reader,display_datasets
 
 # from spread.gaussian_diffusion import GaussianDiffusion, Unet
 # from spread.weighted_objective_gaussian_diffusion import WeightedObjectiveGaussianDiffusion

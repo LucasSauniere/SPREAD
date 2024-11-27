@@ -125,6 +125,33 @@ def display_datasets(optics_name='', optics_version='', psf_size='', num_psfs=''
         print(f"{optics_name:<20} | {version:<8} | {psf_size:<8} | {num_psfs:<8} | {N_orders:<8} | {wavelengths_str:<15}")
     print('-' * 100)
 
+
+# Corresponding to the number of branches holding the secondary, the lists associated state whether or not we need the absolute value of the weights for convergence.
+dict_absolutions = {0 : [False,True,False,True,False,True],#
+                    1 : [False,False,False,True,False,True],#
+                    2 : [False,True,False,True,False,True],#
+                    3 : [False,False,False,False,False,True],#
+                    4 : [False,True,False,True,False,True],#
+                    5 : [False,False,False,False,False,True],
+                    6 : [False,True,False,True,False,True],
+                    7 : [False,False,False,False,False,True],
+                    }
+
+def absolution_coefs(coefs,optics_version = "1_0",full_absolution_even = True):
+    num_supports = int(optics_version.split('_')[1])
+    dict_version = dict_absolutions[num_supports] if not full_absolution_even else dict_absolutions[0]
+    # Mask is a conversion to get True for each coefficient that needs to be converted to absolute value.
+    mask = [boo for i,boo in enumerate(dict_version) for j in range(i+2)]
+    # Let's perfom the conversion
+    if isinstance(coefs, np.ndarray): 
+        coefs = np.where(mask, np.abs(coefs), coefs) 
+    elif isinstance(coefs, torch.Tensor): 
+        coefs = torch.where(torch.tensor(mask), torch.abs(coefs), coefs) 
+    else: 
+        raise TypeError("Input must be a NumPy array or a PyTorch tensor") 
+    return coefs
+
+
 def filemaker(optics_name="NewtonianTelescope", optics_version="1_3", 
               psf_size="32", num_psfs="1e5", N_orders="21", 
               chromatism="M", wavelength="1000"):
@@ -150,7 +177,9 @@ class PSF_Reader:
     def __init__(self, optics_name="NewtonianTelescope", optics_version="1_3",
                  psf_size=32, num_psfs="1e5", N_orders="21", 
                  chromatism="M", wavelength="1000",
-                 oversampled=False, scale=1):
+                 oversampled=False, scale=1,
+                 use_absolution=False,full_absolution_even = False
+                 ):
         self.optics_name = optics_name
         self.optics_version = optics_version
         self.psf_size = psf_size
@@ -161,6 +190,8 @@ class PSF_Reader:
         self.oversampled = oversampled
         self.scale = scale
         self.min_J = 1
+        self.use_absolution = use_absolution
+        self.full_absolution_even = full_absolution_even # S
 
         dict_params,filename_psfs = filemaker(optics_name=optics_name, optics_version=optics_version,
                                   psf_size=psf_size, num_psfs=num_psfs, N_orders=N_orders,
@@ -230,6 +261,10 @@ class PSF_Reader:
         weights_dataset = self.normalize_coefficients(weights_dataset)
 
         print("Data retrieved and normalized.")
+
+        # Here the weights are optionnally absoluted if needed : 
+        if self.use_absolution:
+            weights_dataset = absolution_coefs(weights_dataset,optics_version=self.optics_version,full_absolution_even = self.full_absolution_even)
 
         # Add noise to the dataset if noise_level is specified
         if noise_level is not None:

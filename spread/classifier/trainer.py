@@ -72,7 +72,8 @@ class Trainer_Classifier:
         plt.legend(loc="upper right")
         if (PLOTS_PATH!=None) and (FILENAME_PSFS!=None):
             save_name = FILENAME_PSFS.replace('.hdf5','.png')
-            plt.savefig(PLOTS_PATH+'Metrics_'+str(noise_level)+"_"+save_name, dpi=300, transparent=transparent)
+            # plt.savefig(PLOTS_PATH+'Metrics_'+str(noise_level)+"_"+save_name, dpi=300, transparent=transparent)
+            plt.savefig(PLOTS_PATH+'Metrics_'+save_name, dpi=300, transparent=transparent)
         plt.show()
 
     def save(self, path):
