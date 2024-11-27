@@ -247,6 +247,6 @@ class UNet(nn.Module):
 
 class ContextUNet:
     def __init__(self, dim, init_dim=None, out_dim=None, **kwargs):
-        self.model = Unet(dim, init_dim, out_dim, **kwargs)
+        self.model = UNet(dim, init_dim, out_dim, **kwargs)
         # Raise Implementation Error as it's not implemented yet
         raise NotImplementedError("ContextUnet is not implemented yet")

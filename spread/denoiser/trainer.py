@@ -1,257 +1,128 @@
+import torch
+from torch import nn
+from tqdm.auto import tqdm
 
-# import math
-# from pathlib import Path
-# from torch.optim import Adam
-# from torch.utils.data import DataLoader
-# from torchvision import utils
-# from accelerate import Accelerator
-# from tqdm import tqdm
-# from multiprocessing import cpu_count
+class Trainer:
+    def __init__(self, model, diffusion, optimizer, criterion, device, train_loader, model_path, num_epochs):
+        self.model = model
+        self.diffusion = diffusion
+        self.optimizer = optimizer
+        self.criterion = criterion
+        self.device = device
+        self.train_loader = train_loader
+        self.model_path = model_path
+        self.num_epochs = num_epochs
+        self.dict_losses = {}
 
-# # Assuming these are custom modules or functions
-# from spread.dataset import Dataset
-# from spread.utils import exists, has_int_squareroot, cycle, num_to_groups, divisible_by
-# from spread.ema import EMA
-
-# class Trainer_Diffusion:
-#     def __init__(
-#         self,
-#         diffusion_model,
-#         dict_psfs=None,
-#         *,
-#         train_batch_size = 16,
-#         gradient_accumulate_every = 1,
-#         augment_horizontal_flip = True,
-#         train_lr = 1e-4,
-#         train_num_steps = 100000,
-#         ema_update_every = 10,
-#         ema_decay = 0.995,
-#         adam_betas = (0.9, 0.99),
-#         save_and_sample_every = 1000,
-#         num_samples = 25,
-#         results_folder = './results',
-#         amp = False,
-#         mixed_precision_type = 'fp16',
-#         split_batches = True,
-#         convert_image_to = None,
-#         calculate_fid = True,
-#         inception_block_idx = 2048,
-#         max_grad_norm = 1.,
-#         num_fid_samples = 50000,
-#         save_best_and_latest_only = False
-#     ):
-#         super().__init__()
-
-#         # accelerator
-
-#         self.accelerator = Accelerator(
-#             split_batches = split_batches,
-#             mixed_precision = mixed_precision_type if amp else 'no'
-#         )
-
-#         # model
-
-#         self.model = diffusion_model
-#         self.channels = diffusion_model.channels
-#         is_ddim_sampling = diffusion_model.is_ddim_sampling
-
-#         # default convert_image_to depending on channels
-
-#         if not exists(convert_image_to):
-#             convert_image_to = {1: 'L', 3: 'RGB', 4: 'RGBA'}.get(self.channels)
-
-#         # sampling and training hyperparameters
-
-#         assert has_int_squareroot(num_samples), 'number of samples must have an integer square root'
-#         self.num_samples = num_samples
-#         self.save_and_sample_every = save_and_sample_every
-
-#         self.batch_size = train_batch_size
-#         self.gradient_accumulate_every = gradient_accumulate_every
-#         assert (train_batch_size * gradient_accumulate_every) >= 16, f'your effective batch size (train_batch_size x gradient_accumulate_every) should be at least 16 or above'
-
-#         self.train_num_steps = train_num_steps
-#         self.image_size = diffusion_model.image_size
-
-#         self.max_grad_norm = max_grad_norm
-
-#         # dataset and dataloader
-
-#         # Default values for dict_psfs if not provided
-#         if dict_psfs is None:
-#             print("No PSF dictionary provided. Using default values.")
-#             dict_psfs = {
-#                 'optics_name': "NewtonianTelescope",
-#                 'optics_version': "1_3",
-#                 'psf_size': 32,
-#                 'num_psfs': "1e5",
-#                 'N_orders': "21",
-#                 'chromatism': "M",
-#                 'wavelength': "1000",
-#                 'oversampled': False,
-#                 'scale': 1
-#             }
+    def train_one_epoch(self, epoch):
+        self.model.train()
+        loop = tqdm(self.train_loader, desc=f"Epoch {epoch+1}")
+        total_loss = 0.0
         
-#         self.dict_psfs = dict_psfs
-#         psf_reader = PSF_Reader(**self.dict_psfs)
-#         self.ds = psf_reader.get_dataset(noise_level=None)
+        for batch in loop:
+            self.optimizer.zero_grad()
+            batch_size_iter = batch[0].shape[0]
+            batch_image = batch[0].to(self.device)
 
-#         dl = DataLoader(self.ds, batch_size = train_batch_size, shuffle = True, pin_memory = True, num_workers = cpu_count())
-#         dl = self.accelerator.prepare(dl)
-#         self.dl = cycle(dl)
+            # Sample random timesteps for each image in the batch
+            batch_t = torch.randint(0, self.diffusion.num_timesteps, (batch_size_iter,), device=self.device).long()
+            
+            # Generate random noise
+            noise = torch.randn_like(batch_image)
+            
+            # Generate noisy images for the given timesteps
+            x_noisy = self.diffusion.q_sample(batch_image, batch_t, noise=noise)
+            
+            # Predict noise using the denoise function
+            predicted_noise = self.diffusion.denoise_fn(x_noisy, batch_t)
+            
+            # Calculate the loss
+            loss = self.criterion(noise, predicted_noise)
 
-#         # optimizer
+            # Update the loop's display and perform backpropagation
+            loop.set_postfix(loss=loss.item())
+            loss.backward()
+            self.optimizer.step()
 
-#         self.opt = Adam(diffusion_model.parameters(), lr = train_lr, betas = adam_betas)
+            total_loss += loss.item()
+        
+        avg_loss = total_loss / len(self.train_loader)
+        self.train_loss = avg_loss
+        self.dict_losses[epoch] = self.train_loss
+        
+        print(f"Epoch {epoch+1} completed with loss: {round(loss.item(), 4)}")
 
-#         # for logging results in a folder periodically
+    def train(self):
+        for epoch in range(self.num_epochs):
+            self.train_one_epoch(epoch)
+            # self.save_checkpoint(epoch)
 
-#         if self.accelerator.is_main_process:
-#             self.ema = EMA(diffusion_model, beta = ema_decay, update_every = ema_update_every)
-#             self.ema.to(self.device)
+    def evaluate(self, data_loader):
+        self.model.eval()
+        total_loss = 0.0
+        with torch.no_grad():
+            for batch in tqdm(data_loader, desc="Evaluating"):
+                batch_size_iter = batch[0].shape[0]
+                batch_image = batch[0].to(self.device)
+                
+                batch_t = torch.randint(0, self.diffusion.num_timesteps, (batch_size_iter,), device=self.device).long()
+                noise = torch.randn_like(batch_image)
+                x_noisy = self.diffusion.q_sample(batch_image, batch_t, noise=noise)
+                predicted_noise = self.diffusion.denoise_fn(x_noisy, batch_t)
+                
+                loss = self.criterion(noise, predicted_noise)
+                total_loss += loss.item()
+        
+        avg_loss = total_loss / len(data_loader)
+        print(f"Evaluation loss: {avg_loss}")
+        return avg_loss
 
-#         self.results_folder = Path(results_folder)
-#         self.results_folder.mkdir(exist_ok = True)
+    def save_checkpoint(self, epoch):
+        checkpoint = {
+            'model_state_dict': self.model.state_dict(),
+            'optimizer_state_dict': self.optimizer.state_dict(),
+            'epoch': epoch
+        }
+        torch.save(checkpoint, self.model_path)
+        print("Model saved successfully at epoch:", epoch + 1)
 
-#         # step counter state
+    def load_checkpoint(self):
+        checkpoint = torch.load(self.model_path, map_location=self.device)
+        self.model.load_state_dict(checkpoint['model_state_dict'])
+        self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+        start_epoch = checkpoint['epoch'] + 1
+        print("Model loaded successfully from checkpoint.")
+        return start_epoch
 
-#         self.step = 0
+    def set_mode(self, mode="train"):
+        if mode == "train":
+            self.model.train()
+        elif mode == "eval":
+            self.model.eval()
+        else:
+            raise ValueError("Mode should be either 'train' or 'eval'.")
 
-#         # prepare model, dataloader, optimizer with accelerator
+    def _get_history(self):
+        return {
+            "epochs": list(self.dict_losses.keys()),
+            "train_loss": [self.dict_losses[epoch] for epoch in self.dict_losses]
+        }
 
-#         self.model, self.opt = self.accelerator.prepare(self.model, self.opt)
-
-#         # FID-score computation
-
-#         self.calculate_fid = calculate_fid and self.accelerator.is_main_process
-
-#         if self.calculate_fid:
-#             from denoising_diffusion_pytorch.fid_evaluation import FIDEvaluation
-
-#             if not is_ddim_sampling:
-#                 self.accelerator.print(
-#                     "WARNING: Robust FID computation requires a lot of generated samples and can therefore be very time consuming."\
-#                     "Consider using DDIM sampling to save time."
-#                 )
-
-#             self.fid_scorer = FIDEvaluation(
-#                 batch_size=self.batch_size,
-#                 dl=self.dl,
-#                 sampler=self.ema.ema_model,
-#                 channels=self.channels,
-#                 accelerator=self.accelerator,
-#                 stats_dir=results_folder,
-#                 device=self.device,
-#                 num_fid_samples=num_fid_samples,
-#                 inception_block_idx=inception_block_idx
-#             )
-
-#         if save_best_and_latest_only:
-#             assert calculate_fid, "`calculate_fid` must be True to provide a means for model evaluation for `save_best_and_latest_only`."
-#             self.best_fid = 1e10 # infinite
-
-#         self.save_best_and_latest_only = save_best_and_latest_only
-
-#     @property
-#     def device(self):
-#         return self.accelerator.device
-
-#     def save(self, milestone):
-#         if not self.accelerator.is_local_main_process:
-#             return
-
-#         data = {
-#             'step': self.step,
-#             'model': self.accelerator.get_state_dict(self.model),
-#             'opt': self.opt.state_dict(),
-#             'ema': self.ema.state_dict(),
-#             'scaler': self.accelerator.scaler.state_dict() if exists(self.accelerator.scaler) else None,
-#             'version': __version__
-#         }
-
-#         torch.save(data, str(self.results_folder / f'model-{milestone}.pt'))
-
-#     def load(self, milestone):
-#         accelerator = self.accelerator
-#         device = accelerator.device
-
-#         data = torch.load(str(self.results_folder / f'model-{milestone}.pt'), map_location=device, weights_only=True)
-
-#         model = self.accelerator.unwrap_model(self.model)
-#         model.load_state_dict(data['model'])
-
-#         self.step = data['step']
-#         self.opt.load_state_dict(data['opt'])
-#         if self.accelerator.is_main_process:
-#             self.ema.load_state_dict(data["ema"])
-
-#         if 'version' in data:
-#             print(f"loading from version {data['version']}")
-
-#         if exists(self.accelerator.scaler) and exists(data['scaler']):
-#             self.accelerator.scaler.load_state_dict(data['scaler'])
-
-#     def train(self):
-#         accelerator = self.accelerator
-#         device = accelerator.device
-
-#         with tqdm(initial = self.step, total = self.train_num_steps, disable = not accelerator.is_main_process) as pbar:
-
-#             while self.step < self.train_num_steps:
-#                 self.model.train()
-
-#                 total_loss = 0.
-
-#                 for _ in range(self.gradient_accumulate_every):
-#                     data = next(self.dl).to(device)
-
-#                     with self.accelerator.autocast():
-#                         loss = self.model(data)
-#                         loss = loss / self.gradient_accumulate_every
-#                         total_loss += loss.item()
-
-#                     self.accelerator.backward(loss)
-
-#                 pbar.set_description(f'loss: {total_loss:.4f}')
-
-#                 accelerator.wait_for_everyone()
-#                 accelerator.clip_grad_norm_(self.model.parameters(), self.max_grad_norm)
-
-#                 self.opt.step()
-#                 self.opt.zero_grad()
-
-#                 accelerator.wait_for_everyone()
-
-#                 self.step += 1
-#                 if accelerator.is_main_process:
-#                     self.ema.update()
-
-#                     if self.step != 0 and divisible_by(self.step, self.save_and_sample_every):
-#                         self.ema.ema_model.eval()
-
-#                         with torch.inference_mode():
-#                             milestone = self.step // self.save_and_sample_every
-#                             batches = num_to_groups(self.num_samples, self.batch_size)
-#                             all_images_list = list(map(lambda n: self.ema.ema_model.sample(batch_size=n), batches))
-
-#                         all_images = torch.cat(all_images_list, dim = 0)
-
-#                         utils.save_image(all_images, str(self.results_folder / f'sample-{milestone}.png'), nrow = int(math.sqrt(self.num_samples)))
-
-#                         # whether to calculate fid
-
-#                         if self.calculate_fid:
-#                             fid_score = self.fid_scorer.fid_score()
-#                             accelerator.print(f'fid_score: {fid_score}')
-
-#                         if self.save_best_and_latest_only:
-#                             if self.best_fid > fid_score:
-#                                 self.best_fid = fid_score
-#                                 self.save("best")
-#                             self.save("latest")
-#                         else:
-#                             self.save(milestone)
-
-#                 pbar.update(1)
-
-#         accelerator.print('training complete')
+    def plot_losses(self,
+                    PLOTS_PATH=None, FILENAME_PSFS=None,transparent=False,
+                    ):
+        history = self._get_history()
+        import matplotlib.pyplot as plt
+        plt.figure(figsize=(14, 5))
+        plt.plot(history["epochs"], history["train_loss"], label="Train Loss")
+        # Set logarithmic scale for better visualization
+        plt.yscale('log')  # Use logarithmic scale for better visualization of convergence
+        # Add grid
+        plt.grid(True, which='both', linestyle='--', linewidth=0.5)
+        plt.xlabel("Epochs")
+        plt.ylabel("Loss")
+        plt.legend(loc="upper right")
+        if (PLOTS_PATH!=None) and (FILENAME_PSFS!=None):
+            save_name = FILENAME_PSFS.replace('.hdf5','.png')
+            plt.savefig(PLOTS_PATH+'Metrics_'+str(noise_level)+"_"+save_name, dpi=300, transparent=transparent)
+        plt.show()
