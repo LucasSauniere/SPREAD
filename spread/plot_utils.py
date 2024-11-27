@@ -2,7 +2,10 @@ import numpy as np
 from matplotlib import pyplot as plt ; import matplotlib 
 
 import torch
+from torchvision.utils import make_grid
+
 from tqdm.auto import tqdm
+
 from spread.utils import Optical_aberration_names_short
 from scipy.stats import spearmanr
 
@@ -23,7 +26,6 @@ def plot_images(images, num_images=6):
 generate_groups = lambda N_orders: [list(range(N_orders)[sum(range(i)):sum(range(i+1))]) \
                     for i in range(1, N_orders) if sum(range(i))<N_orders][1:]
 
-from torchvision.utils import make_grid
 def normalize_im(images):
     shape = images.shape
     images = images.view(shape[0], -1)
@@ -37,24 +39,36 @@ def show_images(batches, titles=None):
         batches = [batches]
 
     num_batches = len(batches)
-    fig, axs = plt.subplots(1, num_batches, figsize=(num_batches * 8, 8))
+    fig, axs = plt.subplots(num_batches, 1, figsize=(8, num_batches * 2))
+    plt.subplots_adjust(hspace=0.5, wspace=0.5)
 
     if titles is None:
         titles = [""] * num_batches
 
     for i, batch in enumerate(batches):
         # Move the tensor to CPU and convert to NumPy array before plotting
+        try:
+            batch_size = batch.shape[0]
+        except:
+            batch_size = 1
         batch = batch.cpu()
-        im = torch.permute(make_grid(normalize_im(batch)), (1, 2, 0))
-
+        # print(batch.shape)
+        im = make_grid(normalize_im(batch), nrow=int(batch_size//4))
+        # print(im.shape)
+        im = torch.permute(im, (1, 2, 0))[:,:,0]
+        # print(im.shape)
+        # im = im.squeeze(0)
+        # print(im.shape)
         if num_batches == 1:
-            axs.imshow(im)
+            axs.imshow(im, cmap='jet')
             axs.set_title(titles[i])
             axs.axis('off')
         else:
-            axs[i].imshow(im)
+            axs[i].imshow(im, cmap='jet')
             axs[i].set_title(titles[i])
             axs[i].axis('off')
+    
+    plt.tight_layout()
     plt.show()
 
 
@@ -222,7 +236,9 @@ class Predictions:
         
         # Save the plot if required
         if self.save_plots:
-            plt.savefig(self.PLOTS_PATH+'EstCorr_'+str(self.noise_level)+"_"+self.save_name, dpi=300, transparent=transparent)
+            # plt.savefig(self.PLOTS_PATH+'EstCorr_'+str(self.noise_level)+"_"+self.save_name, dpi=300, transparent=transparent)
+            plt.savefig(self.PLOTS_PATH+'PearsonCorr_'+self.save_name, dpi=300, transparent=transparent)
+
             
         plt.show()
 
