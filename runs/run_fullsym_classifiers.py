@@ -35,13 +35,19 @@ for optics_version in ["1_0","1_1","1_2","1_3","1_4","1_5","1_6","1_7"]:
 
 
     from spread.classifier import Trainer_Classifier
-    trainer = Trainer_Classifier(model, optimizer, loss_fn, train_loader, device, scheduler=scheduler, num_epochs=10)
+    trainer = Trainer_Classifier(model, optimizer, loss_fn, train_loader, device, scheduler=scheduler, num_epochs=30)
     history = trainer.train()
 
-    PLOTS_PATH = "/renoir/sauniere/Desktop/Thesis/Modules/spread/data/plots/full_sym/FullAbs_"
+    PLOTS_PATH = "/renoir/sauniere/Desktop/Thesis/Modules/spread/data/plots/classification/full_sym/FullSym_"
 
     trainer.plot_losses(PLOTS_PATH=PLOTS_PATH, FILENAME_PSFS=filename_psfs,transparent=False)
 
     from spread.plot_utils import Predictions
     pred = Predictions(model, device, test_loader, noise_level = 0, PLOTS_PATH=PLOTS_PATH, FILENAME_PSFS=filename_psfs)
     pred.plot_correlation_matrix(correlation_type='pearson', transparent=False)
+
+    # Additionnal plots
+    # All the information is contained within a single plot
+    pred.display_predictions_single(transparent=False)
+    wfe_budget = psf_reader.wfe_budget
+    pred.display_predictions_radial(wfe_budget=wfe_budget,transparent=False)

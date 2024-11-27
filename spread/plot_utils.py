@@ -244,7 +244,7 @@ class Predictions:
             
         plt.show()
 
-    def display_predictions_single(self,noll_index=None,excluded_orders = [], amplitude_hist = 0.25,err_type='rmse',savename=None):
+    def display_predictions_single(self,noll_index=None,excluded_orders = [], amplitude_hist = 0.25,err_type='rmse',savename=None,transparent=False):
         '''
         Plots the true vs. predicted coefficients for a given model
         Shape of x and y should be (n_samples, n_orders) or (n_samples,)
@@ -367,9 +367,46 @@ class Predictions:
         plt.subplots_adjust(wspace=0.2,hspace=0.4)
         # plt.savefig(savename+'.png',dpi=300) if savename!= None else None
         if self.save_plots:
-                plt.savefig(self.PLOTS_PATH+'Predictions_'+str(self.noise_level)+"_"+self.save_name, dpi=300, transparent=transparent)
+                plt.savefig(self.PLOTS_PATH+'PredAll_'+self.save_name, dpi=300, transparent=transparent)
         plt.show()
 
+    def display_predictions_radial(self, wfe_budget,transparent=False):
+        # fraction = 100
+        # true_coeffs_fraction = self.labels[:fraction]
+        # predicted_coeffs_fraction = self.predicted_coeffs[:fraction]
+        true_coeffs_fraction = self.labels[:]
+        predicted_coeffs_fraction = self.predicted_coeffs[:]
+
+        GROUPS = generate_groups(self.N_orders+1)
+        fig,axes = plt.subplots(2,3,figsize=(20, 6))
+        plt.subplots_adjust(hspace=0.3)
+        axes = axes.flatten()
+        for index,radial_order in enumerate([0,2,4,1,3,5]):
+        # for index,subgroup in enumerate(GROUPS):
+            ax = axes[index]
+            subgroup = GROUPS[radial_order]
+            ims = ax.hexbin(true_coeffs_fraction[:,subgroup[0]-1:subgroup[-1]], predicted_coeffs_fraction[:,subgroup[0]-1:subgroup[-1]], gridsize=30, cmap='Blues')
+            plt.colorbar(ims,ax=ax,label='Count in bin' if (index+1)%3==0 else None)
+            # ax.plot([-1, 1], [-1, 1], 'r--', label='y=x')
+            max_amp = wfe_budget[subgroup[0]:subgroup[-1]][0]/100
+            ax.plot([-max_amp, max_amp], [-max_amp, max_amp], 'r--', label='y=x')
+            ax.axhline(0, color='black',linewidth=0.5)
+            if index>2: 
+                ax.set_xlabel('True Coefficients')
+            if index%3==0: 
+                ylabel = r"Predictions for ""\n"
+                ylabel += r" odd radial orders" if index==0 else r" even radial orders"
+                ax.set_ylabel(ylabel)
+            ax.set_title(r'$n=%s$' %(radial_order+1))
+            ax.legend()
+            max_value = wfe_budget[subgroup[0]:subgroup[-1]][0]/100
+            plt.xlim(-max_value,max_value)
+            plt.ylim(-max_value,max_value)
+        plt.suptitle('Hexbin Plot of True vs. Predicted Coefficients for each radial order')
+        if self.save_plots:
+            plt.savefig(self.PLOTS_PATH+'PredRadial_'+self.save_name, dpi=300, transparent=transparent)
+        
+        plt.show()
         
     def plot_all(self):
         # Run all methods to plot the results
