@@ -39,7 +39,7 @@ def show_images(batches, titles=None):
         batches = [batches]
 
     num_batches = len(batches)
-    fig, axs = plt.subplots(num_batches, 1, figsize=(8, num_batches * 2))
+    fig, axs = plt.subplots(num_batches, 1, figsize=(20, num_batches * 2))
     plt.subplots_adjust(hspace=0.5, wspace=0.5)
 
     if titles is None:
@@ -52,8 +52,10 @@ def show_images(batches, titles=None):
         except:
             batch_size = 1
         batch = batch.cpu()
+
+        cropped_batch = batch[:batch_size//4]
         # print(batch.shape)
-        im = make_grid(normalize_im(batch), nrow=int(batch_size//4))
+        im = make_grid(normalize_im(cropped_batch), nrow=int(batch_size//4))
         # print(im.shape)
         im = torch.permute(im, (1, 2, 0))[:,:,0]
         # print(im.shape)
