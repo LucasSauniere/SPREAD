@@ -400,8 +400,8 @@ class Predictions:
             ax.set_title(r'$n=%s$' %(radial_order+1))
             ax.legend()
             max_value = wfe_budget[subgroup[0]:subgroup[-1]][0]/100
-            plt.xlim(-max_value,max_value)
-            plt.ylim(-max_value,max_value)
+            ax.set_xlim(-max_value,max_value)
+            ax.set_ylim(-max_value,max_value)
         plt.suptitle('Hexbin Plot of True vs. Predicted Coefficients for each radial order')
         if self.save_plots:
             plt.savefig(self.PLOTS_PATH+'PredRadial_'+self.save_name, dpi=300, transparent=transparent)
