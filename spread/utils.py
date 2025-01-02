@@ -33,3 +33,95 @@ for name in Optical_aberration_names:
     for old,new in Aberrations_abbreviations:
         name = name.replace(old,new)
     Optical_aberration_names_short.append(name)
+
+
+#   ___                                 _       _       
+#  |_ _|_ __  __ _ __ _ ___   _ __  ___| |_ _ _(_)__ ___
+#   | || '  \/ _` / _` / -_) | '  \/ -_)  _| '_| / _(_-<
+#  |___|_|_|_\__,_\__, \___| |_|_|_\___|\__|_| |_\__/__/
+#                 |___/                                 
+
+
+import torch
+import numpy as np
+from scipy.ndimage import center_of_mass
+from scipy.interpolate import InterpolatedUnivariateSpline
+import matplotlib.pyplot as plt
+from torchmetrics.functional import structural_similarity_index_measure as ssim
+from tqdm import tqdm  # Import tqdm for progress bars
+
+def compute_centroid(psf):
+    if psf.ndim == 3 and psf.shape[0] == 1:
+        psf = psf[0]  # Select the first channel if it has one channel
+    y, x = np.indices(psf.shape)
+    total_intensity = psf.sum()
+    centroid_x = (x * psf).sum() / total_intensity
+    centroid_y = (y * psf).sum() / total_intensity
+    return np.array([centroid_x, centroid_y])
+
+def compute_centroid_shift(true_psf, predicted_psf):
+    true_centroid = compute_centroid(true_psf)
+    predicted_centroid = compute_centroid(predicted_psf)
+    return np.linalg.norm(true_centroid - predicted_centroid)
+
+def compute_strehl_ratio(true_psf, predicted_psf):
+    true_peak = true_psf.max()
+    predicted_peak = predicted_psf.max()
+    return predicted_peak / true_peak
+
+def compute_psnr(true_psf, predicted_psf):
+    mse = torch.mean((true_psf - predicted_psf) ** 2)
+    if mse == 0:  # MSE is zero means no noise is present in the signal.
+        return float('inf')
+    max_pixel = 1.0  # Assuming the pixel values are normalized to [0, 1]
+    psnr = 20 * torch.log10(max_pixel / torch.sqrt(mse))
+    return psnr.item()
+
+def compute_encircled_energy(psf, radius):
+    if psf.ndim == 3 and psf.shape[0] == 1:
+        psf = psf[0]  # Select the first channel if it has one channel
+    y, x = np.indices(psf.shape)
+    center = center_of_mass(psf)
+    distance = np.sqrt((x - center[1]) ** 2 + (y - center[0]) ** 2)
+    within_radius = distance <= radius
+    return psf[within_radius].sum() / psf.sum()
+
+def compute_intensity_profile(psf, center=None):
+    if psf.ndim == 3 and psf.shape[0] == 1:
+        psf = psf[0]  # Select the first channel if it has one channel
+    y, x = np.indices(psf.shape)
+    if center is None:
+        center = center_of_mass(psf)
+    radius = np.sqrt((x - center[1]) ** 2 + (y - center[0]) ** 2)
+    radius = radius.astype(np.int32)  # Change np.int to np.int32
+    radial_sum = np.bincount(radius.ravel(), weights=psf.ravel())
+    radial_count = np.bincount(radius.ravel())
+    return radial_sum / (radial_count + 1e-8)
+
+def compute_fwhm(psf, center=None):
+    profile = compute_intensity_profile(psf, center=center)
+    r = np.arange(len(profile))
+    half_max = profile.max() / 2.0
+    spline = InterpolatedUnivariateSpline(r, profile - half_max)
+    roots = spline.roots()
+    if len(roots) >= 2:
+        return roots[-1] - roots[0]
+    return np.nan
+
+def compute_ssim(true_psf, predicted_psf):
+    """
+    Compute SSIM using PyTorch's torchmetrics implementation.
+    """
+    # Unsqueeze the tensors to add a channel dimension (C=1)
+    true_psf = true_psf.unsqueeze(0).unsqueeze(0) if true_psf.ndimension() == 2 else true_psf
+    predicted_psf = predicted_psf.unsqueeze(0).unsqueeze(0) if predicted_psf.ndimension() == 2 else predicted_psf
+
+    # Ensure tensors are 4D (BxCxHxW)
+    if true_psf.ndimension() == 3:
+        true_psf = true_psf.unsqueeze(1)
+    if predicted_psf.ndimension() == 3:
+        predicted_psf = predicted_psf.unsqueeze(1)
+
+    # Now compute SSIM
+    return ssim(predicted_psf, true_psf, data_range=true_psf.max() - true_psf.min()).item()
+
