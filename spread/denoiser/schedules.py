@@ -158,6 +158,7 @@ def build_beta_schedule(timesteps: int, type: str, **kwargs) -> dict:
         'posterior_log_variance_clipped': posterior_log_variance_clipped,
         'posterior_mean_coef1': posterior_mean_coef1,
         'posterior_mean_coef2': posterior_mean_coef2,
+        'SNR': alphas_cumprod / (1 - alphas_cumprod)
     }
     return const_dict
 
