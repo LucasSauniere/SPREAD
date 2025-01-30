@@ -14,8 +14,6 @@ global_path = os.environ.get('GLOBAL_PATH')
 get_path_data = lambda optics_name,optics_version : os.path.join(global_path,"PSFCraft",optics_name,'v'+optics_version)
 get_path_model = lambda optics_name,optics_version : os.path.join(global_path,"PSFZerNet",optics_name,'v'+optics_version)
 
-
-
 def list_datasets(optics_name='', optics_version='', psf_size='', num_psfs='', N_orders='', chromatism='', base_path=os.path.join(global_path,"PSFCraft")):
     """
     List all the datasets that match the given parameters. If no parameters are given, all datasets are listed.
@@ -126,7 +124,8 @@ def display_datasets(optics_name='', optics_version='', psf_size='', num_psfs=''
     print('-' * 100)
 
 
-# Corresponding to the number of branches holding the secondary, the lists associated state whether or not we need the absolute value of the weights for convergence.
+# Corresponding to the number of branches holding the secondary, the lists associated state whether or not we need the absolute value 
+# of the weights for convergence. Each boolean corresponds to a radial order.
 dict_absolutions = {0 : [False,True,False,True,False,True],#
                     1 : [False,False,False,True,False,True],#
                     2 : [False,True,False,True,False,True],#
@@ -137,24 +136,60 @@ dict_absolutions = {0 : [False,True,False,True,False,True],#
                     7 : [False,False,False,False,False,True],
                     }
 
-def absolution_coefs(coefs,optics_version = "1_0",full_absolution_even = True):
+def absolution_coefs(coefs, optics_version="1_0", full_absolution_even=False):
+    """
+    Convert the coefficients to absolute values based on the given optics version.
+
+    Args:
+        coefs (numpy.ndarray or torch.Tensor): The coefficients to be converted.
+        optics_version (str, optional): The optics version. Defaults to "1_0".
+        full_absolution_even (bool, optional): Whether to use the full absolution coefficients for even indices. 
+            Defaults to True.
+        Full absolution means that all the even radial orders coefficients are converted to absolute values.
+        Thus we take the case of the optics_version 1_0 as the reference for the full absolution.
+
+    Returns:
+        numpy.ndarray or torch.Tensor: The coefficients with absolute values.
+
+    Raises:
+        TypeError: If the input is not a NumPy array or a PyTorch tensor.
+    """
     num_supports = int(optics_version.split('_')[1])
     dict_version = dict_absolutions[num_supports] if not full_absolution_even else dict_absolutions[0]
     # Mask is a conversion to get True for each coefficient that needs to be converted to absolute value.
-    mask = [boo for i,boo in enumerate(dict_version) for j in range(i+2)]
-    # Let's perfom the conversion
-    if isinstance(coefs, np.ndarray): 
-        coefs = np.where(mask, np.abs(coefs), coefs) 
-    elif isinstance(coefs, torch.Tensor): 
-        coefs = torch.where(torch.tensor(mask), torch.abs(coefs), coefs) 
-    else: 
-        raise TypeError("Input must be a NumPy array or a PyTorch tensor") 
+    mask = [boo for i, boo in enumerate(dict_version) for j in range(i+2)]
+    # Let's perform the conversion
+    if isinstance(coefs, np.ndarray):
+        coefs = np.where(mask, np.abs(coefs), coefs)
+    elif isinstance(coefs, torch.Tensor):
+        coefs = torch.where(torch.tensor(mask), torch.abs(coefs), coefs)
+    else:
+        raise TypeError("Input must be a NumPy array or a PyTorch tensor")
     return coefs
 
 
 def filemaker(optics_name="NewtonianTelescope", optics_version="1_3", 
               psf_size="32", num_psfs="1e5", N_orders="21", 
               chromatism="M", wavelength="1000"):
+    """
+    Create the filename based on the given parameters.
+
+    Args:
+        optics_name (str, optional): Name of the optics. Defaults to "NewtonianTelescope".
+        optics_version (str, optional): Version of the dataset. Defaults to "1_3".
+        psf_size (str, optional): PSF size parameter. Defaults to "32".
+        num_psfs (str, optional): Number of PSFs. Defaults to "1e5".
+        N_orders (str, optional): N Orders. Defaults to "21".
+        chromatism (str, optional): Chromatism. Defaults to "M".
+        wavelength (str, optional): Wavelength. Defaults to "1000".
+
+    Returns:
+        tuple: A tuple containing the dictionary of parameters and the filename.
+
+    Example:
+    >>> filemaker(optics_name="NewtonianTelescope", optics_version="1_3", psf_size="32", num_psfs="1e5", N_orders="21", chromatism="M", wavelength="1000")
+    ({'optics_name': 'NewtonianTelescope', 'optics_version': '1_3', 'psf_size': '32', 'num_psfs': '1e5', 'N_orders': '21', 'chromatism': 'M', 'wavelength': '1000'}, 'NewtonianTelescope_v1_3_N32_P1e5_J21_ChM_W1000nm.hdf5')    
+    """
     dict_params = {
         "optics_name": optics_name,
         "optics_version": optics_version,
@@ -174,6 +209,9 @@ def filemaker(optics_name="NewtonianTelescope", optics_version="1_3",
     return dict_params,filename
 
 class PSF_Reader:
+    """
+    Class to read the PSF datasets and prepare them for training and testing.
+    """
     def __init__(self, optics_name="NewtonianTelescope", optics_version="1_3",
                  psf_size=32, num_psfs="1e5", N_orders="21", 
                  chromatism="M", wavelength="1000",
@@ -208,6 +246,9 @@ class PSF_Reader:
         self.N_orders = self.max_J - self.min_J
 
     def load_metadata(self):
+        """
+        Load the metadata from the HDF5 file and store it as attributes.
+        """
         with h5py.File(self.filepath, 'r') as file:
             metadata_group = file['METADATA']
             for key in metadata_group.keys():
@@ -218,6 +259,9 @@ class PSF_Reader:
                 self.source = metadata_group['wavelength'][()]
 
     def get_psfs_weights(self):
+        """
+        Retrieve the PSFs and weights from the HDF5 file.
+        """
         print('Retrieving the PSFs and weights.')
         with h5py.File(self.filepath, 'r') as file:
             step = int(1 / self.scale)  # To extract a portion of the dataset respecting the scale
@@ -291,32 +335,75 @@ class PSF_Reader:
 
         return TensorDataset(clean_psfs_tensor, weights_tensor)
 
-    def get_dataloaders(self, batch_size=32, test_size=0.1, noise_level=None, shuffle=True):
+    def get_dataloaders(self, batch_size=32, proportions=[0.8, 0.2, 0], noise_level=None, shuffle=True):
         """
-        Returns DataLoader objects for training and testing datasets.
+        Returns DataLoader objects for training, testing, and optionally validation datasets.
 
         Parameters:
         - batch_size: The size of batches to be used by the DataLoader.
-        - test_size: The fraction of the dataset to use for testing.
+        - proportions: List of proportions for [train, test, validation]. If the third value is 0 or the list has 2 values,
+                    only train and test DataLoaders will be returned.
         - noise_level: Adds noise to the PSF images if provided.
         - shuffle: Whether to shuffle the training data in the DataLoader.
 
         Returns:
         - train_loader: DataLoader for the training set.
         - test_loader: DataLoader for the test set.
+        - If validation proportion > 0, also returns:
+        - val_loader: DataLoader for the validation set.
         """
+        # Ensure proportions sum to 1
+        if sum(proportions) > 1.0:
+            raise ValueError("Proportions must sum to 1 or less.")
+        
+        # Get the full dataset
         full_dataset = self.get_dataset(noise_level=noise_level)
 
-        # Split the data into train and test sets
-        train_size = int((1 - test_size) * len(full_dataset))
-        test_size = len(full_dataset) - train_size
-        print(f"Train size: {train_size}, Test size: {test_size}")
+        dataset_size = len(full_dataset)
 
-        # Random split into training and test sets for clean PSFs
-        train_dataset, test_dataset = random_split(full_dataset, [train_size, test_size])
+        # Calculate sizes for each split
+        train_size = int(proportions[0] * dataset_size)
+        test_size = int(proportions[1] * dataset_size)
+        val_size = int(proportions[2] * dataset_size) if len(proportions) == 3 else 0
 
-        # Create DataLoaders
-        train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=shuffle)
-        test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
+        # Adjust sizes to ensure the splits add up to the dataset size
+        remaining_size = dataset_size - (train_size + test_size + val_size)
+        if remaining_size > 0:
+            train_size += remaining_size  # Add any leftover samples to the training set
 
-        return train_loader, test_loader
+        print(f"Train size: {train_size}, Test size: {test_size}, Validation size: {val_size}")
+
+        # Random split into datasets
+        if val_size > 0:  # If validation dataset is needed
+            train_dataset, test_dataset, val_dataset = random_split(
+                full_dataset, [train_size, test_size, val_size]
+            )
+            # Create DataLoaders
+            train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=shuffle)
+            test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
+            val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
+
+            return train_loader, test_loader, val_loader
+        else:  # Only train and test datasets
+            train_dataset, test_dataset = random_split(full_dataset, [train_size, test_size])
+            # Create DataLoaders
+            train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=shuffle)
+            test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
+
+            return train_loader, test_loader
+
+    
+    def get_model_path(self,modelname = 'ZerNet'):
+        use_absolution = self.use_absolution ; full_absolution_even = self.full_absolution_even
+
+        attribute_sym = "FullSym" if full_absolution_even else ("PartSym" if use_absolution else "NoSym")
+        if full_absolution_even and not use_absolution:
+            raise ValueError("full_absolute_even cannot be True with use_absolution False.")
+        if modelname == 'ZerNet':
+            modelname += attribute_sym 
+        # Move from data location to saved models
+        final_model_save = self.filepath.replace('PSFCraft','PSFZerNet')
+        final_model_save = final_model_save.replace('hdf5','pth')
+        # Add the model name at the very beginning of the saved model 
+        final_model_save = final_model_save.replace('NewtonianTelescope_',modelname+'_NewtonianTelescope_')
+        return final_model_save

@@ -1,6 +1,6 @@
 import torch
 import torch.nn as nn
-
+from tqdm.auto import tqdm
 
 class GaussianDiffusion(nn.Module):
     def __init__(self, 
@@ -159,7 +159,7 @@ class GaussianDiffusion(nn.Module):
         batch_t_copy = batch_t.clone()  # Clone batch_t to avoid modifying the original tensor
         # Loop individually over decreasing values for each timestep
         max_timestep = batch_t_copy.max().item()
-        for t in tqdm(reversed(range(0, max_timestep)), desc='Sampling loop (variable timesteps)', total=max_timestep):
+        for t in tqdm(reversed(range(0, max_timestep)), desc='DDPM sampling loop (variable timesteps)', total=max_timestep):
             # batch_t_copy = batch_t.clone()
             # Identify which elements in the batch need processing at this timestep
             active_mask = batch_t_copy > 0

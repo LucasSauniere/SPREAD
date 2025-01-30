@@ -1,6 +1,7 @@
 from tqdm.auto import tqdm
 import torch
 from torch import nn
+from torchvision import transforms
 import matplotlib.pyplot as plt
 
 
@@ -66,6 +67,14 @@ class UnifiedTrainer(nn.Module):
         running_loss = 0.0
         loop = tqdm(self.train_loader, desc=f"[{task_name}] Epoch {epoch + 1}", leave=False) if self.verbose else self.train_loader
 
+        # Define data augmentation for the diffusion task
+        augmentation = transforms.Compose([
+            transforms.RandomHorizontalFlip(p=0.5),
+            transforms.RandomVerticalFlip(p=0.5),
+            transforms.RandomRotation(degrees=15),
+            transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.1),
+        ])
+
         for batch in loop:
             optimizer.zero_grad()
 
@@ -74,14 +83,17 @@ class UnifiedTrainer(nn.Module):
             batch_target = batch[1].to(self.device)
 
             if task_name == "Diffusion":
+                # Apply data augmentation only to the diffusion task
+                augmented_image = torch.stack([augmentation(img.cpu()).to(self.device) for img in batch_image])
+                # augmented_image = batch_image.clone()
                 # Use num_timesteps from the model
                 batch_timesteps = torch.randint(
                     0, config["model"].num_timesteps,  # Access num_timesteps directly from the model
-                    (batch_image.size(0),),
+                    (augmented_image.size(0),),
                     device=self.device,
                 )
-                noise = torch.randn_like(batch_image)
-                noisy_images = config["model"].q_sample(batch_image, batch_timesteps, noise=noise)
+                noise = torch.randn_like(augmented_image)
+                noisy_images = config["model"].q_sample(augmented_image, batch_timesteps, noise=noise)
                 predicted_noise = model(noisy_images, batch_timesteps)
                 loss = criterion(predicted_noise, noise)
 
@@ -275,7 +287,7 @@ class UnifiedTrainer(nn.Module):
         Args:
             psf_reader: Object that provides the `get_model_path(modelname)` function to generate save paths.
         """
-        print("Saving models...")
+        print("\nSaving models...")
 
         for task_name in self.task_configs.keys():
             self.save_model(task_name,psf_reader)
@@ -310,7 +322,7 @@ class UnifiedTrainer(nn.Module):
         for task_name in self.task_configs.keys():
             self.load_model(task_name, psf_reader)
 
-    def plot_losses(self):
+    def plot_losses(self,save_path=None):
         """
         Plot training and validation losses for all tasks in a single figure with subplots.
         Each column corresponds to a task.
@@ -346,6 +358,10 @@ class UnifiedTrainer(nn.Module):
             ax.grid(True, which="both", axis="both", linestyle="--")
 
         plt.tight_layout()
+        if save_path : 
+            plt.savefig(save_path, dpi=300, bbox_inches="tight",
+                    # transparent=True
+                    )
         plt.show()
 
     #####################
