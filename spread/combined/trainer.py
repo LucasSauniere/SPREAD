@@ -302,7 +302,11 @@ class UnifiedTrainer(nn.Module):
         
         model_path = psf_reader.get_model_path(task_name)
         
-        checkpoint = torch.load(model_path, map_location=self.device)
+        try : 
+            checkpoint = torch.load(model_path, map_location=self.device)
+        except FileNotFoundError:
+            print(f"Checkpoint not found for {task_name} at {model_path}")
+            return None
         
         # Load model state
         model.load_state_dict(checkpoint[f"{task_name}_state_dict"])

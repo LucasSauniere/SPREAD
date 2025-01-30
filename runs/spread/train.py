@@ -10,7 +10,10 @@ from spread.plot_utils import show_images
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 # Load in the data using the PSF_Reader class. This class will load in the data, and split it into training and testing sets.
-psf_reader = spread.PSF_Reader(oversampled= False, scale= 0.1)
+psf_reader = spread.PSF_Reader(oversampled= False, scale= 0.1,
+            use_absolution=False,full_absolution_even=False,
+            N_orders=28,
+                )
 
 batch_size = 128 ; proportions=[0.8, 0.1, 0.1]
 train_loader, val_loader, test_loader = psf_reader.get_dataloaders(batch_size=batch_size,proportions=proportions, \
