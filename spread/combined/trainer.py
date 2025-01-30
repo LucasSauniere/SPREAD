@@ -49,7 +49,7 @@ class UnifiedTrainer(nn.Module):
         """
         Extract the correct model based on the task.
         """
-        return config["model"].denoiser if task_name == "diffusion" else config["model"]
+        return config["model"].denoiser if task_name == "Diffusion" else config["model"]
 
     def train_one_epoch(self, task_name, epoch):
         """
@@ -57,6 +57,8 @@ class UnifiedTrainer(nn.Module):
         """
         config = self.task_configs[task_name]
         model = self.get_model(task_name, config)
+        # optimizer = config.get("optimizer",None)
+        # criterion = config.get("criterion",None)
         optimizer = config["optimizer"]
         criterion = config["criterion"]
         model.train()
@@ -71,7 +73,7 @@ class UnifiedTrainer(nn.Module):
             batch_image = batch[0].to(self.device)
             batch_target = batch[1].to(self.device)
 
-            if task_name == "diffusion":
+            if task_name == "Diffusion":
                 # Use num_timesteps from the model
                 batch_timesteps = torch.randint(
                     0, config["model"].num_timesteps,  # Access num_timesteps directly from the model
@@ -83,26 +85,28 @@ class UnifiedTrainer(nn.Module):
                 predicted_noise = model(noisy_images, batch_timesteps)
                 loss = criterion(predicted_noise, noise)
 
-            elif task_name == "classification":
+            elif task_name == "ZerNet":
                 predicted_coefficients = model(batch_image)
+                # print(predicted_coefficients.shape, batch_target.shape)
                 loss = criterion(predicted_coefficients, batch_target)
 
-            elif task_name == "noise2timestep":
+            elif task_name == "StepNet":
+                num_timesteps = config["diffusion"].num_timesteps
                 # Generate noisy images and normalized timesteps
                 batch_timesteps = torch.randint(
-                    0, self.task_configs["diffusion"]["model"].num_timesteps,
+                    0, num_timesteps,
                     (batch_image.size(0),),
                     device=self.device,
                 )
                 batch_t_copy = batch_timesteps.clone()
                 noise = torch.randn_like(batch_image)
-                noisy_images = self.task_configs["diffusion"]["model"].q_sample(batch_image, batch_timesteps, noise=noise)
+                noisy_images = config["diffusion"].q_sample(batch_image, batch_timesteps, noise=noise)
 
                 # Predict normalized timesteps
                 predicted_timesteps = model(noisy_images)
 
                 # Normalize timesteps by dividing by num_timesteps
-                normalized_timestep = batch_t_copy / self.task_configs["diffusion"]["model"].num_timesteps
+                normalized_timestep = batch_t_copy / num_timesteps
 
                 # Compute regression loss (MSELoss)
                 loss = criterion(predicted_timesteps, normalized_timestep)
@@ -135,7 +139,7 @@ class UnifiedTrainer(nn.Module):
             batch_image = batch[0].to(self.device)
             batch_target = batch[1].to(self.device)
 
-            if task_name == "diffusion":
+            if task_name == "Diffusion":
                 batch_timesteps = torch.randint(
                     0, config["model"].num_timesteps,
                     (batch_image.size(0),),
@@ -146,25 +150,26 @@ class UnifiedTrainer(nn.Module):
                 predicted_noise = model(noisy_images, batch_timesteps)
                 loss = criterion(predicted_noise, noise)
 
-            elif task_name == "classification":
+            elif task_name == "ZerNet":
                 predicted_coefficients = model(batch_image)
                 loss = criterion(predicted_coefficients, batch_target)
 
-            elif task_name == "noise2timestep":
+            elif task_name == "StepNet":
+                num_timesteps = config["diffusion"].num_timesteps
                 batch_timesteps = torch.randint(
-                    0, self.task_configs["diffusion"]["model"].num_timesteps,
+                    0, num_timesteps,
                     (batch_image.size(0),),
                     device=self.device,
                 )
                 batch_t_copy = batch_timesteps.clone()
                 noise = torch.randn_like(batch_image)
-                noisy_images = self.task_configs["diffusion"]["model"].q_sample(batch_image, batch_timesteps, noise=noise)
+                noisy_images = config["diffusion"].q_sample(batch_image, batch_timesteps, noise=noise)
 
                 # Predict normalized timesteps
                 predicted_timesteps = model(noisy_images)
 
                 # Normalize timesteps by dividing by num_timesteps
-                normalized_timestep = batch_t_copy / self.task_configs["diffusion"]["model"].num_timesteps
+                normalized_timestep = batch_t_copy / num_timesteps
 
                 # Compute regression loss (MSELoss)
                 loss = criterion(predicted_timesteps, normalized_timestep)
@@ -230,6 +235,81 @@ class UnifiedTrainer(nn.Module):
                         print(f"Early stopping triggered for {task_name}. Stopping training.")
                         break
 
+
+    ############################
+    # MODEL SAVING AND LOADING #
+    ############################
+
+    def save_model(self,task_name,psf_reader):
+        config = self.task_configs[task_name]
+        model = self.get_model(task_name, config)
+        # optimizer = config["optimizer"]
+        # criterion = config["criterion"]
+        model.eval()
+
+        model_path = psf_reader.get_model_path(task_name)
+
+        # if task_name != "StepNet":
+        #     model_path = psf_reader.get_model_path(task_name)
+        # else : 
+        #     # model_path = psf_reader.get_model_path("ZerNet")
+        #     model_path = "something_else"
+
+        # Save the model
+        torch.save({
+            f"{task_name}_state_dict": model.state_dict(),
+            # "optimizer_state_dict": optimizer.state_dict(),
+            # "criterion_name": criterion.__class__.__name__,
+            # "criterion_state_dict": criterion.state_dict(),
+            "config": config,
+        }, model_path)
+
+        print(task_name,"saved at : ",model_path)
+
+
+    def save_models(self, psf_reader):
+        """
+        Saves the GaussianDiffusion model (denoiser, constants_dict, etc.), classifier, their optimizers, 
+        and the criterion names.
+
+        Args:
+            psf_reader: Object that provides the `get_model_path(modelname)` function to generate save paths.
+        """
+        print("Saving models...")
+
+        for task_name in self.task_configs.keys():
+            self.save_model(task_name,psf_reader)
+        
+
+    def load_model(self, task_name, psf_reader):
+        """Load weights for a specific task from checkpoint"""
+        config = self.task_configs[task_name]
+        model = self.get_model(task_name, config)
+        # optimizer = config["optimizer"]
+        # criterion = config["criterion"]
+        
+        model_path = psf_reader.get_model_path(task_name)
+        
+        checkpoint = torch.load(model_path, map_location=self.device)
+        
+        # Load model state
+        model.load_state_dict(checkpoint[f"{task_name}_state_dict"])
+        
+        # # Load optimizer state
+        # optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        
+        # # Load criterion state if available
+        # if hasattr(criterion, "load_state_dict"):
+        #     criterion.load_state_dict(checkpoint["criterion_state_dict"])
+        
+        print(f"Loaded {task_name} from {model_path}")
+
+    def load_models(self, psf_reader):
+        """Load weights for all tasks from their respective checkpoints"""
+        print("Loading models...")
+        for task_name in self.task_configs.keys():
+            self.load_model(task_name, psf_reader)
+
     def plot_losses(self):
         """
         Plot training and validation losses for all tasks in a single figure with subplots.
@@ -268,9 +348,13 @@ class UnifiedTrainer(nn.Module):
         plt.tight_layout()
         plt.show()
 
+    #####################
+    # MODEL PREDICTIONS #
+    #####################
+
     def predict_all_at_once(self, data_loader):
         """
-        Perform denoising and classification on the entire dataset at once, with optional sorting.
+        Perform classification on the entire dataset at once, with optional sorting.
 
         Args:
             data_loader: Torch DataLoader containing the dataset.
@@ -281,7 +365,7 @@ class UnifiedTrainer(nn.Module):
             - all_true_coefficients: True classification coefficients
             - all_pred_coefficients: Predicted coefficients
         """
-        model_class = self.task_configs["classification"]["model"]
+        model_class = self.task_configs["ZerNet"]["model"]
         model_class.eval()
 
         # Concatenate all data from the data loader into tensors
