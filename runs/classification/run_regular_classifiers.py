@@ -17,7 +17,7 @@ for optics_version in ["1_0","1_1","1_2","1_3","1_4","1_5","1_6","1_7"]:
                                                        use_absolution = False,full_absolution_even = False
                                                        )
     batch_size = 128 ; test_size = 0.1
-    train_loader, test_loader = psf_reader.get_dataloaders(batch_size=batch_size,test_size=test_size, \
+    train_loader, test_loader = psf_reader.get_dataloaders(batch_size=batch_size,proportions=[1-test_size,test_size,0], \
                                                         noise_level=None, shuffle=True,
                                                         )
 

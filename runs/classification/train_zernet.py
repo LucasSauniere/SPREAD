@@ -6,21 +6,21 @@ import spread
 from spread.plot_utils import show_images
 import json
 import os
-
+import gc
+import numpy as np
 
 def clear_memory():
     # Clear memory in case a previous run left behind unnecessary objects
     torch.cuda.empty_cache()
     gc.collect()
 
-# In your main function, before loading a new dataset for a new configuration:
+# Main training function
 def main(use_absolution, full_absolution_even, optics_version, wavelength='1000'):
-    # Device will determine whether to run training on GPU or CPU.
+    # Set device to GPU if available or CPU otherwise
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    # Clean up memory in case a previous run left behind unnecessary objects
     clear_memory()
 
-    # Load in the data using the PSF_Reader class.
+    # Load data using the PSF_Reader class from spread
     psf_reader = spread.PSF_Reader(
         wavelength=wavelength,
         optics_version=optics_version,
@@ -43,9 +43,8 @@ def main(use_absolution, full_absolution_even, optics_version, wavelength='1000'
     img_size = psf_reader.psf_size
 
     ####################################################################################
-    ######################## Classifier ################################################
+    ######################## Classifier Setup ########################################
     ####################################################################################
-
     from spread.combined import ZerNet
 
     classifier = ZerNet(num_classes=psf_reader.N_orders).to(device)
@@ -69,52 +68,49 @@ def main(use_absolution, full_absolution_even, optics_version, wavelength='1000'
     }
 
     from spread.combined import UnifiedTrainer
-    # Pass the device variable rather than hard-coding "cuda"
     trainer = UnifiedTrainer(task_configs, train_loader, val_loader, device=device)
 
     # Train the model(s)
     trainer.train()
 
-    # Plot losses and save model(s)
+    # Save models
     example_task_name = list(task_configs.keys())[0]
     plot_path = psf_reader.get_model_path(example_task_name).replace(
         "/" + example_task_name, "/" + "Losses_"
     ).replace("pth", "png")
-    trainer.plot_losses(save_path=plot_path)
+    # trainer.plot_losses(save_path=plot_path)
     trainer.save_models(psf_reader)
 
     # --- Run predictions on the test set ---
     results = trainer.predict_all_at_once(test_loader)
     true_images, true_coefs, pred_coefs = results
 
-    # Optionally, log a summary of the predictions
+    # Optionally log a summary of the predictions
     print("Prediction complete.")
     print("Number of test images:", len(true_images))
-    # You can further process true_coefs vs. pred_coefs (e.g., compute error metrics)
+
+    # Compute test_loss: mean squared error between true coefficients and predicted coefficients
+    test_loss = classifier_criterion(torch.tensor(pred_coefs), torch.tensor(true_coefs)).item()
+    print("Test loss (MSE):", test_loss)
 
     # --- Save a summary metric for later aggregation ---
-    # For example, here we assume trainer.val_losses is defined and filled.
-    final_val_loss = trainer.val_losses[-1] if hasattr(trainer, 'val_losses') and trainer.val_losses else None
-
-    # Prepare result data to save in a JSON file
+    # Save the test_loss instead of final_val_loss
     result_data = {
         "optics_version": optics_version,
         "use_absolution": use_absolution,
         "full_absolution_even": full_absolution_even,
         "wavelength": wavelength,
-        "final_val_loss": final_val_loss,
+        "test_loss": test_loss,
     }
-    # Ensure the results directory exists
     os.makedirs('results', exist_ok=True)
     result_filename = os.path.join('results', f"result_{optics_version}_{use_absolution}_{full_absolution_even}_{wavelength}.json")
     with open(result_filename, 'w') as f:
         json.dump(result_data, f)
 
-
 if __name__ == "__main__":
     import sys
 
-    # Minimal argument check
+    # Minimal argument check: expected arguments are <use_absolution> <full_absolution_even> <optics_version> <wavelength>
     if len(sys.argv) < 5:
         print("Usage: python train_zernet.py <use_absolution> <full_absolution_even> <optics_version> <wavelength>")
         sys.exit(1)
