@@ -146,6 +146,9 @@ class GaussianDiffusion(nn.Module):
                 predicted_noise = self.denoiser(batch_xt_active, batch_t_active,return_features=False)
                 batch_xt_active = self.p_sample(batch_xt_active, predicted_noise, batch_t_active)
                 
+                # # **Clip the intermediate outputs to [-1, 1]**
+                # batch_xt_active = torch.clamp(batch_xt_active, -1.0, 1.0)
+
                 # Update active samples in the original batch
                 batch_xt[active_mask] = batch_xt_active
                 batch_t_copy[active_mask] -= 1
@@ -153,7 +156,7 @@ class GaussianDiffusion(nn.Module):
         return batch_xt 
 
     @torch.no_grad()
-    def ddpm_sampling(self, batch_xt, batch_t):
+    def ddpm_sampling(self, batch_xt, batch_t,clip_denoised=False):
         self.denoiser.eval()
         batch_xt_copy = batch_xt.clone()  # Clone batch_xt to avoid modifying the original tensor
         batch_t_copy = batch_t.clone()  # Clone batch_t to avoid modifying the original tensor
@@ -172,6 +175,10 @@ class GaussianDiffusion(nn.Module):
             
             predicted_noise = self.denoiser(batch_xt_active, batch_t_active,return_features=False)
             batch_xt_active = self.p_sample(batch_xt_active, predicted_noise, batch_t_active)
+
+            # **Clip the intermediate outputs to [-1, 1]**
+            if clip_denoised:
+                batch_xt_active = torch.clamp(batch_xt_active, -1.0, 1.0)
             
             # Update active samples in the original batch
             batch_xt_copy[active_mask] = batch_xt_active
@@ -179,7 +186,109 @@ class GaussianDiffusion(nn.Module):
 
         return batch_xt_copy 
 
+
     @torch.no_grad()
-    def ddim_sampling(self, batch_xt, batch_t):
-        self.denoiser.eval()
-        raise ValueError(f"Method ddim_sampling not implemented yet.")
+    def ddim_sampling(
+            self,
+            batch_xt: torch.Tensor,
+            batch_t: torch.Tensor,
+            steps: int = 50,
+            method: str = "linear",
+            eta: float = 0.0,
+            only_return_x_0: bool = True,
+            interval: int = 1,
+            clip_denoised: bool = False,
+        ) -> torch.Tensor:
+        """
+        Perform DDIM-based accelerated sampling starting from partially noised images.
+        This method is analogous to your DDPM sampling but makes use of the DDIM update rule.
+
+        Args:
+            batch_xt: Noisy input tensor at various timesteps. 
+                      Shape: (batch_size, channels, height, width).
+            batch_t: A tensor containing the current time step for each image in the batch.
+            steps: Number of DDIM sampling steps to perform.
+            method: The scheduling method to choose timesteps ("linear" or "quadratic").
+            eta: Controls the stochasticity in the update (η = 0 gives a deterministic DDIM update).
+            only_return_x_0: If True, only the final denoised image is returned.
+            interval: When only_return_x_0 is False, save intermediate images every `interval` steps.
+            clip_denoised: Whether to clip intermediate outputs to the range [-1, 1].
+
+        Returns:
+            If only_return_x_0 is True, a tensor of shape (batch_size, channels, height, width) is returned.
+            Otherwise, a tensor containing intermediate snapshots is returned,
+            with shape (batch_size, num_samples, channels, height, width).
+        """
+        # # Create a schedule for the DDIM sampling steps.
+        # if method == "linear":
+        #     step_interval = self.num_timesteps // steps
+        #     time_steps = np.arange(0, self.num_timesteps, step_interval)
+        # elif method == "quadratic":
+        #     time_steps = (np.linspace(0, np.sqrt(self.num_timesteps * 0.8), steps) ** 2).astype(np.int32)
+        # else:
+        #     raise NotImplementedError(f"Sampling method {method} is not implemented!")
+
+        time_steps = timesteps_true
+
+        # Adjust schedule: add 1 so that timesteps align with the cumulative product indexing.
+        time_steps = time_steps + 1  
+        # Create the "previous" timetable. For the first step, the previous time is 0.
+        time_steps_prev = np.concatenate(([0], time_steps[:-1]))
+        num_steps = len(time_steps)
+
+        # Clone inputs so that originals are not modified.
+        batch_xt_copy = batch_xt.clone()
+        batch_t_copy = batch_t.clone()
+
+        if not only_return_x_0:
+            intermediates = [torch.clamp(batch_xt_copy, -1.0, 1.0)]
+
+        # Loop over the scheduled timesteps in reverse order.
+        for i in tqdm(reversed(range(num_steps)), desc="DDIM sampling loop", total=num_steps):
+            current_step = int(time_steps[i])
+            prev_step = int(time_steps_prev[i])
+
+            # Identify samples whose current timestep is at or above the scheduled current_step.
+            active_mask = batch_t_copy >= current_step
+            if torch.any(active_mask):
+                x_active = batch_xt_copy[active_mask]
+                # Create a time tensor for the active samples.
+                t_tensor = torch.full((x_active.shape[0],), current_step, device=x_active.device, dtype=torch.long)
+
+                # Predict the noise using the denoiser.
+                predicted_noise = self.denoiser(x_active, t_tensor)
+
+                # Extract cumulative product values for current and previous timesteps.
+                alpha_t = self.extract(self.constants_dict['sqrt_alphas_cumprod'],t_tensor, x_active.shape)
+                t_prev_tensor = torch.full((x_active.shape[0],), prev_step, device=x_active.device, dtype=torch.long)
+                alpha_t_prev = self.extract(self.constants_dict['sqrt_alphas_cumprod'],t_prev_tensor, x_active.shape)
+
+                # Compute sigma_t as defined in the DDIM paper.
+                sigma_t = eta * torch.sqrt((1 - alpha_t_prev) / (1 - alpha_t) * (1 - alpha_t / alpha_t_prev))
+
+                # Sample random noise.
+                epsilon_t = torch.randn_like(x_active)
+
+                # Apply the DDIM update rule.
+                x_prev = (
+                    torch.sqrt(alpha_t_prev / alpha_t) * x_active +
+                    (torch.sqrt(1 - alpha_t_prev - sigma_t ** 2) -
+                     torch.sqrt((alpha_t_prev * (1 - alpha_t)) / alpha_t)) * predicted_noise +
+                    sigma_t * epsilon_t
+                )
+
+                if clip_denoised:
+                    x_prev = torch.clamp(x_prev, -1.0, 1.0)
+
+                # Update the active samples.
+                batch_xt_copy[active_mask] = x_prev
+                # Update their corresponding timesteps to the previous step.
+                batch_t_copy[active_mask] = prev_step
+
+                if not only_return_x_0 and ((i % interval) == 0 or i == 0):
+                    intermediates.append(torch.clamp(batch_xt_copy, -1.0, 1.0))
+
+        if only_return_x_0:
+            return batch_xt_copy  # Final denoised output.
+        else:
+            return torch.stack(intermediates, dim=1)  # Stack intermediate outputs along a new dimension.

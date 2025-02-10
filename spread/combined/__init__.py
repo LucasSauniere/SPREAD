@@ -1,6 +1,6 @@
 
 from .trainer import UnifiedTrainer
-from .diffusion import GaussianDiffusion
+from .spread_core import GaussianDiffusion
 from .unets import UNet
 
 from .models import ZerNet, BinaryCNN

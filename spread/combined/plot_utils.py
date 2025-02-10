@@ -109,3 +109,174 @@ def display_predictions_single(labels,predicted_coeffs, err_type='rmse'):
     # plt.savefig(savename+'.png',dpi=300, transparent=transparent)) if savename!= None else None
 
     plt.show()
+
+
+def plot_timestep_estimation(timesteps_true,timesteps_pred):
+
+    import matplotlib.pyplot as plt
+    timesteps_true_c = timesteps_true.cpu().detach().numpy().copy()
+    timesteps_pred_c = timesteps_pred.cpu().detach().numpy().copy()
+    fig,axes = plt.subplots(1,2,figsize=(15,6))
+    ax1 = axes[0] ; ax2 = axes[1]
+    num_T = 1000
+    ax1.plot(timesteps_true_c.detach().cpu().numpy(), timesteps_pred_c.detach().cpu().numpy(), "o",markersize=3)
+    ax1.plot([0, num_T], [0, num_T], "--", color="gray", label="Ideal")
+    ax1.set_xlabel("True Timestep") ; ax1.set_ylabel("Predicted Timestep")
+    ax1.grid(True)
+    ax1.set_title("Predicted vs. True Timesteps")
+
+    ax2.plot(timesteps_true_c.detach().cpu().numpy(),timesteps_true_c.detach().cpu().numpy()-timesteps_pred_c.detach().cpu().numpy(), "o",markersize=3)
+    ax2.axhline(0, color="gray", linestyle="--")
+    ax2.set_xlabel("True Timestep") ; ax2.set_ylabel("Residual")
+    ax2.grid(True)
+    ax2.set_xlim(0, num_T/2) 
+    ax2.set_title("Residuals")
+    plt.suptitle(r'Timestep $t$ estimation',fontsize=26)
+    plt.show()
+
+
+
+def plot_error_vs_snr(array_true, array_denoised_true, array_denoised_pred, array_snrs, error_mode="rmse"):
+    """
+    Plot error vs SNR curves with logarithmic scales showing the mean error and the ±1 standard deviation region.
+    Two error curves are computed:
+    
+      - True error: computed between array_true and array_denoised_true (used as the ground truth denoising),
+      - Predicted error: computed between array_true and array_denoised_pred (used as the predicted denoising).
+    
+    The per-sample error is computed over all dimensions except the first. It works with any array shape,
+    e.g., coefficients (torch.Size([1000, 27])) or images (torch.Size([1000, 1, 32, 32])).
+    
+    The error is computed according to the error_mode:
+        - "rmse": Root Mean Squared Error,
+        - "mae": Mean Absolute Error.
+    
+    The SNR values (array_snrs) are binned on a logarithmic scale and for each bin, the mean and standard 
+    deviation of the errors are computed. This function then displays a plot including scatter data points, 
+    the mean error curve, and a filled region corresponding to ±1 standard deviation.
+    
+    Parameters:
+      - array_true: numpy array or torch.Tensor containing the true values.
+      - array_denoised_true: numpy array or torch.Tensor with the denoised values at the true timestep.
+      - array_denoised_pred: numpy array or torch.Tensor with the denoised values at the predicted timestep.
+      - array_snrs: numpy array or torch.Tensor of SNR values (one per sample).
+      - error_mode: string, "rmse" (default) or "mae", to select the method of error computation.
+    
+    Note:
+      - The function assumes that array_true, array_denoised_true, and array_denoised_pred share the same first dimension.
+    """
+    import numpy as np
+    import matplotlib.pyplot as plt
+    import torch
+
+    # Helper function: convert input to a NumPy array if it is a torch.Tensor.
+    def to_numpy(arr):
+        if isinstance(arr, torch.Tensor):
+            return arr.cpu().numpy()
+        return np.array(arr)
+
+    # Convert inputs
+    array_true = to_numpy(array_true)
+    array_denoised_true = to_numpy(array_denoised_true)
+    array_denoised_pred = to_numpy(array_denoised_pred)
+    snrs = to_numpy(array_snrs)
+
+    # Helper function: compute per-sample error over all dimensions except the first.
+    def compute_error(true_arr, den_arr, mode):
+        axes = tuple(range(1, true_arr.ndim))
+        if mode == "rmse":
+            error = np.sqrt(np.mean((true_arr - den_arr) ** 2, axis=axes))
+        elif mode == "mae":
+            error = np.mean(np.abs(true_arr - den_arr), axis=axes)
+        elif mode == "mse":
+            error = np.mean((true_arr - den_arr) ** 2, axis=axes)
+        else:
+            raise ValueError("Invalid error_mode. Choose 'rmse' or 'mae'.")
+        return error
+
+    # Compute errors for both denoised versions.
+    error_true = compute_error(array_true, array_denoised_true, error_mode)
+    error_pred = compute_error(array_true, array_denoised_pred, error_mode)
+
+    # Create logarithmic bins for SNR values.
+    # The following uses 20 bins by default; adjust per your use-case.
+    log_bins = np.logspace(np.log10(snrs.min()), np.log10(snrs.max()), num=20)
+    # Compute bin centers as the average between adjacent bin edges.
+    bin_centers = (log_bins[:-1] + log_bins[1:]) / 2
+    # Include the extreme edges of the data
+    bin_centers = np.concatenate(([snrs.min()], bin_centers, [snrs.max()]))
+
+    # Function to compute per-bin mean and standard deviation.
+    # "proportion" controls a special treatment for the lowest and highest bins.
+    def calc_bin_stats(snrs, errors, bins, bin_centers, proportion=1.5):
+        mean_err = []
+        std_err = []
+        # First bin: values between snrs.min() and proportion*snrs.min().
+        mask_first = (snrs >= snrs.min()) & (snrs <= proportion * snrs.min())
+        if mask_first.sum() > 0:
+            mean_err.append(errors[mask_first].mean())
+            std_err.append(errors[mask_first].std())
+        else:
+            mean_err.append(np.nan)
+            std_err.append(np.nan)
+
+        # Middle bins (logarithmic bins)
+        for i in range(len(bins) - 1):
+            bin_mask = (snrs >= bins[i]) & (snrs < bins[i + 1])
+            if bin_mask.sum() > 0:
+                mean_err.append(errors[bin_mask].mean())
+                std_err.append(errors[bin_mask].std())
+            else:
+                mean_err.append(np.nan)
+                std_err.append(np.nan)
+
+        # Last bin: values between snrs.max()/proportion and snrs.max().
+        mask_last = (snrs <= snrs.max()) & (snrs >= snrs.max() / proportion)
+        if mask_last.sum() > 0:
+            mean_err.append(errors[mask_last].mean())
+            std_err.append(errors[mask_last].std())
+        else:
+            mean_err.append(np.nan)
+            std_err.append(np.nan)
+        return np.array(mean_err), np.array(std_err)
+
+    # Compute binned statistics for true and predicted errors.
+    mean_err_true, std_err_true = calc_bin_stats(snrs, error_true, log_bins, bin_centers)
+    mean_err_pred, std_err_pred = calc_bin_stats(snrs, error_pred, log_bins, bin_centers)
+
+    # Begin plotting.
+    plt.figure(figsize=(10, 6))
+
+    # Plot scatter points for raw error values.
+    plt.scatter(snrs, error_true, label="True Denoise Data Points", color="red", alpha=0.7, s=5)
+    plt.scatter(snrs, error_pred, label="Predicted Denoise Data Points", color="blue", alpha=0.7, s=5)
+
+    # Set logarithmic scales.
+    plt.xscale("log")
+    plt.yscale("log")
+    
+    # Dictionary for looping over the two error curves.
+    error_curves = {
+        "True": {"mean": mean_err_true, "std": std_err_true, "color": "red"},
+        "Predicted": {"mean": mean_err_pred, "std": std_err_pred, "color": "blue"}
+    }
+    
+    # Plot the mean error curve and filled ±1 standard deviation regions.
+    for key, data in error_curves.items():
+        mean_err = data["mean"]
+        std_err = data["std"]
+        color = data["color"]
+        
+        # Plot the mean error curve.
+        plt.plot(bin_centers, mean_err, color=color, linewidth=2, label=f"Mean {key} Error")
+        # Plot the filled region for ±1 STD.
+        plt.fill_between(bin_centers, mean_err - std_err, mean_err + std_err,
+                         color=color, alpha=0.1, label=f"{key} ±1 STD")
+
+    # Set grid, labels and title.
+    plt.grid(which='both', linestyle='--', linewidth=0.5)
+    plt.xlabel("SNR (log scale)")
+    plt.ylabel("Error (log scale)")
+    plt.legend()
+    plt.title("Error vs SNR with True and Predicted Denoised Data")
+    plt.show()

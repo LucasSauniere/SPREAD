@@ -103,6 +103,7 @@ class UnifiedTrainer(nn.Module):
                 loss = criterion(predicted_coefficients, batch_target)
 
             elif task_name == "StepNet":
+
                 num_timesteps = config["diffusion"].num_timesteps
                 # Generate noisy images and normalized timesteps
                 batch_timesteps = torch.randint(
@@ -112,6 +113,10 @@ class UnifiedTrainer(nn.Module):
                 )
                 batch_t_copy = batch_timesteps.clone()
                 noise = torch.randn_like(batch_image)
+                # Augmented version
+                # augmented_image = torch.stack([augmentation(img.cpu()).to(self.device) for img in batch_image])
+                # noisy_images = config["diffusion"].q_sample(augmented_image, batch_timesteps, noise=noise)
+                # Original version
                 noisy_images = config["diffusion"].q_sample(batch_image, batch_timesteps, noise=noise)
 
                 # Predict normalized timesteps
@@ -122,6 +127,8 @@ class UnifiedTrainer(nn.Module):
 
                 # Compute regression loss (MSELoss)
                 loss = criterion(predicted_timesteps, normalized_timestep)
+                # RMSE loss
+                loss = torch.sqrt(loss)
 
             else:
                 raise ValueError(f"Unknown task: {task_name}")
@@ -185,6 +192,8 @@ class UnifiedTrainer(nn.Module):
 
                 # Compute regression loss (MSELoss)
                 loss = criterion(predicted_timesteps, normalized_timestep)
+                # RMSE loss
+                loss = torch.sqrt(loss)
 
             else:
                 raise ValueError(f"Unknown task: {task_name}")
@@ -409,4 +418,71 @@ class UnifiedTrainer(nn.Module):
             all_images,           # Original images
             all_coefficients,     # True classification coefficients
             predicted_coefficients,  # Predicted coefficients
+        )
+
+
+    def predict_spread(self,data_loader,batch_t = None, sampling_method = 'ddpm'):
+        gaussian_diffusion = self.task_configs["Diffusion"]["model"]
+        zernet_classifier = self.task_configs["ZerNet"]["model"]
+        timestep_estimator = self.task_configs["StepNet"]["model"]
+        
+        for task_name in ["Diffusion", "ZerNet","StepNet"]:
+            config = self.task_configs[task_name]
+            model = self.get_model(task_name, self.task_configs[task_name])
+            model.eval()
+
+        # Concatenate all data from the data loader into tensors
+        all_images = []
+        all_coefficients = []
+        for batch in data_loader:
+            all_images.append(batch[0])  # Append images
+            all_coefficients.append(batch[1])  # Append coefficients
+        
+        # Combine all data into single tensors
+        all_images = torch.cat(all_images, dim=0).to(self.device)  # Shape: [N, C, H, W]
+        all_coefficients = torch.cat(all_coefficients, dim=0).to(self.device)  # Shape: [N, ...]
+
+        # Sample timesteps for the entire dataset
+        num_samples = all_images.shape[0]  # Total number of samples
+        num_timesteps = gaussian_diffusion.num_timesteps
+
+        # Add noise to the images
+        noise = torch.randn_like(all_images)  # Random noise
+        # Print the devices of all tensors
+        # print(f"all_images: {all_images.device}, batch_t: {batch_t.device}, noise: {noise.device}")
+        # print(batch_t.shape)
+        batch_t_copy = batch_t.clone().to(self.device)
+        noisy_images = gaussian_diffusion.q_sample(all_images, batch_t_copy, noise=noise)  # Forward diffusion
+
+        # Use the timestep estimator to predict the timesteps
+        predicted_timesteps = timestep_estimator(noisy_images) * num_timesteps
+
+        if sampling_method == 'ddpm':
+            # Perform DDPM sampling on the entire noisy dataset
+            psfs_den_true = gaussian_diffusion.ddpm_sampling(noisy_images, batch_t_copy.long())  # Reverse diffusion (denoising)
+            psfs_den_pred = gaussian_diffusion.ddpm_sampling(noisy_images, predicted_timesteps.long())  # Reverse diffusion (denoising)
+
+        elif sampling_method == 'ddim':
+            # Perform DDIM sampling on the entire noisy dataset
+            psfs_den_true = gaussian_diffusion.ddim_sampling(noisy_images, batch_t_copy.long(),eta=1)  # Reverse diffusion (denoising)
+            psfs_den_pred = gaussian_diffusion.ddim_sampling(noisy_images, predicted_timesteps.long(),eta=1)  # Reverse diffusion (denoising)
+
+        else : 
+            raise ValueError('Unknown sampling method')
+
+        # Forward pass through the classifier to predict coefficients
+        coefs_clean_pred = zernet_classifier(all_images).detach()
+        coefs_den_true = zernet_classifier(psfs_den_true).detach()
+        coefs_den_pred = zernet_classifier(psfs_den_pred).detach()
+
+        return (
+            all_images,
+            noisy_images,
+            psfs_den_true,
+            psfs_den_pred,
+            all_coefficients,
+            coefs_clean_pred,
+            coefs_den_true,
+            coefs_den_pred,
+            predicted_timesteps
         )
