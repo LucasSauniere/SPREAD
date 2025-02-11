@@ -276,9 +276,11 @@ class PSF_Reader:
         return psfs, weights
 
     def normalize_psfs(self, psfs):
+        self.dict_min_max_mean_std['X'] = {'min':psfs.min(),'max':psfs.max(),'mean':psfs.mean(),'std':psfs.std()}
         return (psfs - psfs.min()) / (psfs.max() - psfs.min())
 
     def normalize_coefficients(self, coefficients):
+        self.dict_min_max_mean_std['Y'] = {'min':coefficients.min(),'max':coefficients.max(),'mean':coefficients.mean(),'std':coefficients.std()}
         return coefficients / coefficients.max()
 
     def add_noise(self, psfs, noise_level=0.1):
@@ -301,6 +303,7 @@ class PSF_Reader:
         weights_dataset = weights_dataset[:, 1:]  # Remove the 0 value for all piston from weights
 
         # Normalize PSFs and weights
+        self.dict_min_max_mean_std = {} # Save such values for later.
         clean_psfs_dataset = self.normalize_psfs(clean_psfs_dataset)
         weights_dataset = self.normalize_coefficients(weights_dataset)
 
