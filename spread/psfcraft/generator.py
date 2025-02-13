@@ -75,7 +75,6 @@ class PSF_Generator:
         Writes the generated PSFs to an HDF5 file.
     """
 
-
     OPTICS_NAME_DEFAULT = 'NewtonianTelescope'
     OPTICS_VERSION_DEFAULT = '0'
 
