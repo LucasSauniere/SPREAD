@@ -422,6 +422,7 @@ class UnifiedTrainer(nn.Module):
 
 
     def predict_spread(self,data_loader,batch_t = None, sampling_method = 'ddpm'):
+        
         gaussian_diffusion = self.task_configs["Diffusion"]["model"]
         zernet_classifier = self.task_configs["ZerNet"]["model"]
         timestep_estimator = self.task_configs["StepNet"]["model"]
@@ -456,16 +457,18 @@ class UnifiedTrainer(nn.Module):
 
         # Use the timestep estimator to predict the timesteps
         predicted_timesteps = timestep_estimator(noisy_images) * num_timesteps
+        predicted_timesteps = torch.clamp(predicted_timesteps, 0, num_timesteps)  # Clamp to [0, num_timesteps]
+        predicted_timesteps_copy = predicted_timesteps.clone()
 
         if sampling_method == 'ddpm':
             # Perform DDPM sampling on the entire noisy dataset
             psfs_den_true = gaussian_diffusion.ddpm_sampling(noisy_images, batch_t_copy.long())  # Reverse diffusion (denoising)
-            psfs_den_pred = gaussian_diffusion.ddpm_sampling(noisy_images, predicted_timesteps.long())  # Reverse diffusion (denoising)
+            psfs_den_pred = gaussian_diffusion.ddpm_sampling(noisy_images, predicted_timesteps_copy.long())  # Reverse diffusion (denoising)
 
         elif sampling_method == 'ddim':
             # Perform DDIM sampling on the entire noisy dataset
             psfs_den_true = gaussian_diffusion.ddim_sampling(noisy_images, batch_t_copy.long(),eta=1)  # Reverse diffusion (denoising)
-            psfs_den_pred = gaussian_diffusion.ddim_sampling(noisy_images, predicted_timesteps.long(),eta=1)  # Reverse diffusion (denoising)
+            psfs_den_pred = gaussian_diffusion.ddim_sampling(noisy_images, predicted_timesteps_copy.long(),eta=1)  # Reverse diffusion (denoising)
 
         else : 
             raise ValueError('Unknown sampling method')
@@ -484,5 +487,12 @@ class UnifiedTrainer(nn.Module):
             coefs_clean_pred,
             coefs_den_true,
             coefs_den_pred,
+            batch_t,
             predicted_timesteps
         )
+
+    # def load_results(self,psf_reader):
+
+
+
+    # def predict_reconstruction(self,)
