@@ -34,6 +34,9 @@ for name in Optical_aberration_names:
         name = name.replace(old,new)
     Optical_aberration_names_short.append(name)
 
+Symmetrical_orders_indexes = [4, 5, 6, 11, 12, 13, 14, 15, 22, 23, 24, 25, 26, 27, 28, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, \
+                        80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120]
+Symmetrical_orders_indexes = [i-1 for i in Symmetrical_orders_indexes] 
 
 #   ___                                 _       _       
 #  |_ _|_ __  __ _ __ _ ___   _ __  ___| |_ _ _(_)__ ___

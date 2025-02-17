@@ -1,9 +1,16 @@
+
+from ..plot_utils import generate_groups
+# from spread.plot_utils import generate_groups
+import torch
+from matplotlib import pyplot as plt
+import numpy as np
+import matplotlib as mpl
+
 def display_predictions_single(labels,predicted_coeffs, err_type='rmse'):
-    from matplotlib import pyplot as plt
-    import numpy as np
+    
     import matplotlib.gridspec as gridspec 
-    from matplotlib.colorbar import Colorbar ; import matplotlib as mpl
-    fig = plt.figure(1, figsize=(18,7))
+    from matplotlib.colorbar import Colorbar
+    fig = plt.figure(1, figsize=(18,12))
     gs = gridspec.GridSpec(2,2, height_ratios=[1,0.2], width_ratios=[1,0.07])
     gs.update(left=0.05, right=0.95, bottom=0.08, top=0.93, wspace=0.08, hspace=0.09)
 
@@ -111,27 +118,36 @@ def display_predictions_single(labels,predicted_coeffs, err_type='rmse'):
     plt.show()
 
 
-def plot_timestep_estimation(timesteps_true,timesteps_pred):
-
-    import matplotlib.pyplot as plt
+def plot_timestep_estimation(timesteps_true, timesteps_pred):
+    
+    # Convert tensors to NumPy arrays
     timesteps_true_c = timesteps_true.cpu().detach().numpy().copy()
     timesteps_pred_c = timesteps_pred.cpu().detach().numpy().copy()
-    fig,axes = plt.subplots(1,2,figsize=(15,6))
-    ax1 = axes[0] ; ax2 = axes[1]
-    num_T = 1000
-    ax1.plot(timesteps_true_c.detach().cpu().numpy(), timesteps_pred_c.detach().cpu().numpy(), "o",markersize=3)
-    ax1.plot([0, num_T], [0, num_T], "--", color="gray", label="Ideal")
-    ax1.set_xlabel("True Timestep") ; ax1.set_ylabel("Predicted Timestep")
+    
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+    ax1 = axes[0]
+    ax2 = axes[1]
+    
+    num_T = 1000 # Suppose we have 1000 timesteps
+    
+    # Use the already converted NumPy arrays directly.
+    ax1.plot(timesteps_true_c, timesteps_pred_c, "o", markersize=3)
+    ax1.plot([0, num_T], [0, num_T], "--", color="red", label="Ideal")
+    ax1.set_xlabel(r"True Timestep $t$")
+    ax1.set_ylabel(r"Predicted Timestep $\hat{t}$")
     ax1.grid(True)
+    ax1.set_xlim(0, timesteps_true_c.max()+1) ; ax1.set_ylim(0, timesteps_true_c.max()+1)
     ax1.set_title("Predicted vs. True Timesteps")
 
-    ax2.plot(timesteps_true_c.detach().cpu().numpy(),timesteps_true_c.detach().cpu().numpy()-timesteps_pred_c.detach().cpu().numpy(), "o",markersize=3)
-    ax2.axhline(0, color="gray", linestyle="--")
-    ax2.set_xlabel("True Timestep") ; ax2.set_ylabel("Residual")
+    ax2.plot(timesteps_true_c, timesteps_true_c - timesteps_pred_c, "o", markersize=3)
+    ax2.axhline(0, color="red", linestyle="--")
+    ax2.set_xlabel(r"True Timestep $t$")
+    ax2.set_ylabel(r"Residual ($t-\hat{t}$)")
     ax2.grid(True)
-    ax2.set_xlim(0, num_T/2) 
+    ax2.set_xlim(0, timesteps_true_c.max()+1)
     ax2.set_title("Residuals")
-    plt.suptitle(r'Timestep $t$ estimation',fontsize=26)
+    
+    plt.suptitle(r'StepNet predictions', fontsize=26)
     plt.show()
 
 
@@ -165,9 +181,7 @@ def plot_error_vs_snr(array_true, array_denoised_true, array_denoised_pred, arra
     Note:
       - The function assumes that array_true, array_denoised_true, and array_denoised_pred share the same first dimension.
     """
-    import numpy as np
-    import matplotlib.pyplot as plt
-    import torch
+
 
     # Helper function: convert input to a NumPy array if it is a torch.Tensor.
     def to_numpy(arr):
@@ -280,3 +294,172 @@ def plot_error_vs_snr(array_true, array_denoised_true, array_denoised_pred, arra
     plt.legend()
     plt.title("Error vs SNR with True and Predicted Denoised Data")
     plt.show()
+
+
+from scipy.stats import gaussian_kde
+
+# params = {
+#     "ytick.color": "w",
+#     "xtick.color": "w",
+#     "axes.labelcolor": "w",
+#     "axes.edgecolor": "w",
+#     "text.color": "w"  # This sets all text to white
+# }
+# plt.rcParams.update(params)
+
+def display_predictions_radial(y_true,y_pred, wfe_budget,method="contour",transparent=False,save_plots=False):
+
+    y_true_cpu = y_true.detach().cpu().numpy().copy() if isinstance(y_true, torch.Tensor) else y_true.copy()
+    y_pred_cpu = y_pred.detach().cpu().numpy().copy() if isinstance(y_pred, torch.Tensor) else y_pred.copy()
+
+    N_orders = y_true_cpu.shape[1]
+
+    GROUPS = generate_groups(N_orders+1)
+    fig,axes = plt.subplots(2,3,figsize=(20, 6))
+    fig.set_facecolor('None')
+    # fig.set_facecolor('white')
+    plt.subplots_adjust(hspace=0.3)
+    axes = axes.flatten()
+
+    # Use the same radial orders as your original code: [0, 2, 4, 1, 3, 5]
+    radial_orders = [0, 2, 4, 1, 3, 5]
+
+    for index, radial_order in enumerate(radial_orders):
+        ax = axes[index]
+        subgroup = GROUPS[radial_order]
+
+        y_true_subgroup = y_true_cpu[:,subgroup[0]-1:subgroup[-1]].flatten()
+        y_pred_subgroup = y_pred_cpu[:,subgroup[0]-1:subgroup[-1]].flatten()
+
+        if method == "scatter":
+            ax.scatter(y_true_subgroup, y_pred_subgroup, alpha=0.6, color='b', edgecolor='none')
+
+        elif method == "hist2d":
+            h = ax.hist2d(y_true_subgroup, y_pred_subgroup, bins=30, cmap='Blues')
+            plt.colorbar(h[3], ax=ax, label='Count in bin')
+
+        elif method == "hexbin":
+            h = ax.hexbin(y_true_subgroup, y_pred_subgroup, gridsize=30, cmap='Blues')
+            plt.colorbar(h, ax=ax, label='Count in bin')
+
+        elif method == "contour":
+            # Compute a kernel density estimate and then plot contours.
+            xy = np.vstack([y_true_subgroup, y_pred_subgroup])
+            density = gaussian_kde(xy)(xy)
+            # Sort the points by density so that the densest points are plotted on top.
+            idx = density.argsort()
+            true_sorted = y_true_subgroup[idx]
+            pred_sorted = y_pred_subgroup[idx]
+            # Create a contour plot using tricontourf resampling.
+            cnt = ax.tricontourf(true_sorted, pred_sorted, density[idx], levels=14, cmap='Blues')
+            plt.colorbar(cnt, ax=ax, label='Density')
+
+        elif method == "density":
+            # Color each point according to its local density.
+            xy = np.vstack([y_true_subgroup, y_pred_subgroup])
+            density = gaussian_kde(xy)(xy)
+            # sc = ax.scatter(true_vals, pred_vals, c=density, cmap='viridis', s=50, edgecolor='')
+            sc = ax.scatter(y_true_subgroup, y_pred_subgroup, c=density, 
+                            # cmap='viridis', 
+                            cmap="gray_r",
+                            s=10, edgecolors='none')
+            plt.colorbar(sc, ax=ax, label='Local density')
+
+        # ims = ax.hexbin(y_true_cpu[:,subgroup[0]-1:subgroup[-1]], y_pred_cpu[:,subgroup[0]-1:subgroup[-1]], gridsize=30, cmap='Blues')
+        # plt.colorbar(ims,ax=ax,label='Count in bin' if (index+1)%3==0 else None)
+        # ax.plot([-1, 1], [-1, 1], 'r--', label='y=x')
+        max_amp = wfe_budget[subgroup[0]:subgroup[-1]][0]/100
+        ax.plot([-max_amp, max_amp], [-max_amp, max_amp], 'r--', label='y=x')
+        ax.axhline(0, color='black',linewidth=0.5)
+        if index>2: 
+            ax.set_xlabel('True Coefficients')
+        if index%3==0: 
+            ylabel = r"Predictions for ""\n"
+            ylabel += r" odd radial orders" if index==0 else r" even radial orders"
+            ax.set_ylabel(ylabel)
+        ax.set_title(r'$n=%s$' %(radial_order+1))
+        ax.legend()
+        max_value = wfe_budget[subgroup[0]:subgroup[-1]][0]/100
+        ax.set_xlim(-max_value,max_value)
+        ax.set_ylim(-max_value,max_value)
+    plt.suptitle('Hexbin Plot of True vs. Predicted Coefficients for each radial order')
+    if save_plots:
+        plt.savefig(self.PLOTS_PATH+'PredRadial_'+self.save_name, dpi=300, transparent=transparent)
+    plt.show()
+
+
+
+
+def display_predictions_blandaltman(y_true,y_pred,transparent=False,save_plots=False):
+
+    y_true_cpu = y_true.detach().cpu().numpy().copy() if isinstance(y_true, torch.Tensor) else y_true.copy()
+    y_pred_cpu = y_pred.detach().cpu().numpy().copy() if isinstance(y_pred, torch.Tensor) else y_pred.copy()
+
+    cmap = mpl.colormaps['inferno']
+    colors = cmap(np.linspace(0, 1, 20))
+
+    plt.figure(figsize=(15, 8))
+    for index in range(20):
+        mean_values = (y_true_cpu[:,index] + y_pred_cpu[:,index]) / 2
+        diff_values = y_true_cpu[:,index] - y_pred_cpu[:,index]
+        plt.scatter(mean_values, diff_values,color=colors[index])
+
+    # Add the mean difference line
+    mean_diff = np.mean(diff_values)
+    plt.axhline(mean_diff, color='r', linestyle='--',label='Mean Difference')
+    # plt.annotate('Mean Difference = '+"{:.2e}".format(mean_diff), xy=(0.5, mean_diff), xytext=(0.4, 
+    #                                                                                             # mean_diff-0.05
+    #                                                                                             0.3
+    #                                                                                             ),
+    #             bbox=dict(boxstyle='round,pad=0.5', fc='yellow', alpha=1),  
+    #             )
+    # Add the 95% limits of agreement
+    upper_limit = mean_diff + 1.96 * np.std(diff_values)
+    lower_limit = mean_diff - 1.96 * np.std(diff_values)
+    plt.axhline(upper_limit, color='g', linestyle='--',label='Upper Limit of Agreement')
+    plt.axhline(lower_limit, color='g', linestyle='--',label='Lower Limit of Agreement')
+    plt.axhline(0, color='black', linestyle='--')
+    plt.xlabel('Mean of True and Predicted Coefficients')
+    plt.ylabel('Difference (True - Predicted)')
+    plt.title('Bland-Altman Plot')
+    plt.legend()
+    plt.grid()
+    plt.show()
+
+
+
+
+def plot_images(true_time,true_images,noisy_images,pred_images_true,pred_images_pred=None):
+    X_true = true_images ; X_noisy = noisy_images 
+    
+    X_pred1 = pred_images_true  
+    X_diff1 = true_images-pred_images_true
+
+    all_psfs = [X_true,X_noisy,X_pred1,X_diff1]
+    all_labels = ['Clean','Noisy',r'Denoised $t$',r'Residual $t$']
+
+    if pred_images_pred != None : 
+        X_pred2 = pred_images_pred
+        X_diff2 = true_images-pred_images_pred
+
+        all_psfs += [X_pred2,X_diff2]
+        all_labels += [r'Denoised $\hat{t}$',r'Residual $\hat{t}$']
+
+        # all_psfs.append(X_diff2)
+        # all_psfs.append(X_pred2)
+    
+    fig, axes = plt.subplots(len(all_psfs),8,figsize=(25, 12))
+    plt.subplots_adjust(wspace=0.1,hspace=0.4)
+    
+    for row,label,data in zip(range(len(all_psfs)),all_labels,all_psfs):
+        for i in range(8):
+            index_image = int(i*true_time.shape[0]/10)
+            ax = axes[row,i]
+            norm_cbar_row = 7
+            im = ax.imshow(data[index_image].squeeze().cpu().numpy(),cmap='gist_stern',vmin = 0 if row!=norm_cbar_row else None, vmax = 1 if row!=norm_cbar_row else None)
+            # ax.axis('off')
+            ax.set_ylabel(label if i==0 else '')
+            ax.set_xticks([]) ; ax.set_yticks([])
+            ax.set_title(f't = {true_time[index_image].item()}' if row==0 else '')
+            fig.colorbar(im,ax=axes[row,i])
+    # plt.savefig('results.png',dpi=300,transparent=True)
