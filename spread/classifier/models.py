@@ -1,3 +1,5 @@
+
+
 """
   _        _  _     _   ___  
  | |   ___| \| |___| |_| __| 
@@ -39,6 +41,75 @@ class LeNet5(nn.Module):
         out = self.relu1(out)
         out = self.fc2(out)
         return out
+
+"""
+  _        _  _     _     ___                               _ 
+ | |   ___| \| |___| |_  |_ _|_ __  _ __ _ _ _____ _____ __| |
+ | |__/ -_) .` / -_)  _|  | || '  \| '_ \ '_/ _ \ V / -_) _` |
+ |____\___|_|\_\___|\__| |___|_|_|_| .__/_| \___/\_/\___\__,_|
+                                   |_|                        
+"""
+
+
+class LeNet5_Improved(nn.Module):
+    def __init__(self,num_classes):
+        # Super function. It inherits from nn.Module and we can access everythink in nn.Module
+        super().__init__()
+        
+        self.conv1 = nn.Sequential(
+            nn.Conv2d(1, 32, kernel_size=3),
+            nn.BatchNorm2d(32),
+            nn.ReLU(inplace=True), # inplace=True helps to save some memory
+            
+            nn.Conv2d(32, 32, kernel_size=3),
+            nn.BatchNorm2d(32),
+            nn.ReLU(inplace=True),
+            
+            nn.Conv2d(32, 32, kernel_size=5, stride=2, padding=14), # compute same padding by hand
+            nn.BatchNorm2d(32),
+            nn.ReLU(inplace=True),
+            
+            nn.MaxPool2d(2, 2),
+            nn.Dropout2d(0.25)
+        )
+        
+        self.conv2 = nn.Sequential(
+            nn.Conv2d(32, 64, kernel_size=3),
+            nn.BatchNorm2d(64),
+            nn.ReLU(inplace=True), # inplace=True helps to save some memory
+            
+            nn.Conv2d(64, 64, kernel_size=3),
+            nn.BatchNorm2d(64),
+            nn.ReLU(inplace=True),
+            
+            nn.Conv2d(64, 64, kernel_size=5, stride=2, padding=6), # compute same padding by hand
+            nn.BatchNorm2d(64),
+            nn.ReLU(inplace=True),
+            
+            nn.MaxPool2d(2, 2),
+            nn.Dropout2d(0.25)
+        )
+        
+        self.conv3 = nn.Sequential(
+            nn.Conv2d(64, 128, kernel_size=4),
+            nn.BatchNorm2d(128),
+            nn.ReLU(inplace=True),
+            nn.Dropout2d(0.25)
+        )
+        
+        self.fc = nn.Sequential(
+            nn.Linear(128*1*1, num_classes)
+        )
+        
+    def forward(self, x):
+        x = self.conv1(x)
+        x = self.conv2(x)
+        x = self.conv3(x)
+        x = x.view(-1, 128*1*1)
+        x = self.fc(x)
+        
+        return x
+
 
 """
   ___        _  _     _   
@@ -112,3 +183,49 @@ def resnet18(pretrained=False, **kwargs):
     model = ResNet(BasicBlock, [2, 2, 2, 2], **kwargs).cuda()
     name = "resnet18"
     return model, name
+
+
+
+def resnet34(pretrained=False, **kwargs):
+    model = ResNet(BasicBlock, [3, 4, 6, 3], **kwargs).cuda()
+    name = "resnet34"
+    return model, name
+
+
+class TanhSecure(nn.Module):
+    def __init__(self,sec_factor=1.2):
+        super(TanhSecure, self).__init__()
+        self.sec_factor = sec_factor
+        self.tanh = nn.Tanh()
+
+    def forward(self, x):
+        return self.sec_factor * self.tanh(x)
+
+class ZerNet(nn.Module):
+    def __init__(self,num_classes,sec_factor=1.2):
+        super(ZerNet, self).__init__()
+
+        self.cvs = nn.Sequential(
+            nn.Conv2d(in_channels=1, out_channels=32, kernel_size=3),
+            nn.BatchNorm2d(32),
+            nn.ReLU(),
+            nn.Conv2d(in_channels=32, out_channels=32, kernel_size=3),
+            nn.MaxPool2d(kernel_size = 2, stride = 2),
+            nn.Conv2d(in_channels=32, out_channels=64, kernel_size=3),
+            nn.Conv2d(in_channels=64, out_channels=64, kernel_size=3),
+            nn.MaxPool2d(kernel_size = 2, stride = 2),
+        )
+
+        self.fcs = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(1600, 256),
+            nn.ReLU(),
+            nn.Linear(256, num_classes),
+            # nn.Tanh(),
+            TanhSecure(sec_factor)
+        )
+
+    def forward(self, x):
+        x = self.cvs(x)
+        x = self.fcs(x)
+        return x

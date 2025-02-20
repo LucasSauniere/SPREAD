@@ -1,6 +1,3 @@
-# <!-- TITLE --> [DDPM2] - DDPM Python classes
-# <!-- DESC --> Python classes used by DDMP Example
-# <!-- AUTHOR : Hatim Bourfoune (CNRS/IDRIS), Maxime Song (CNRS/IDRIS) -->
 
 import torch
 from torch import nn, einsum
@@ -145,7 +142,6 @@ class PreNorm(nn.Module):
         x = self.norm(x)
         return self.fn(x)
 
-
 class UNet(nn.Module):
     def __init__(
         self,
@@ -156,19 +152,20 @@ class UNet(nn.Module):
         channels=3,
         with_time_emb=True,
         convnext_mult=2,
+        return_features=False,  # Option to return latent features
     ):
         super().__init__()
-        # determine dimensions
         self.channels = channels
+        self.return_features = return_features  # Store whether to return features
 
-        init_dim = default(init_dim, dim // 3 * 2)
+        init_dim = init_dim or dim // 3 * 2
         self.init_conv = nn.Conv2d(channels, init_dim, 3, padding=1)
-        # self.init_conv = nn.Conv2d(channels, init_dim, 7, padding=3)
 
         dims = [init_dim, *map(lambda m: dim * m, dim_mults)]
         in_out = list(zip(dims[:-1], dims[1:]))
         block_klass = partial(ConvNextBlock, mult=convnext_mult)
-        # time embeddings
+
+        # Time embeddings
         if with_time_emb:
             time_dim = dim * 4
             self.time_mlp = nn.Sequential(
@@ -180,7 +177,8 @@ class UNet(nn.Module):
         else:
             time_dim = None
             self.time_mlp = None
-        # layers
+
+        # Define downsampling layers
         self.downs = nn.ModuleList([])
         self.ups = nn.ModuleList([])
         num_resolutions = len(in_out)
@@ -198,11 +196,14 @@ class UNet(nn.Module):
                     ]
                 )
             )
+
+        # Bottleneck
         mid_dim = dims[-1]
         self.mid_block1 = block_klass(mid_dim, mid_dim, time_emb_dim=time_dim)
         self.mid_attn = Residual(PreNorm(mid_dim, Attention(mid_dim)))
         self.mid_block2 = block_klass(mid_dim, mid_dim, time_emb_dim=time_dim)
 
+        # Define upsampling layers
         for ind, (dim_in, dim_out) in enumerate(reversed(in_out[1:])):
             is_last = ind >= (num_resolutions - 1)
 
@@ -216,37 +217,63 @@ class UNet(nn.Module):
                     ]
                 )
             )
-        out_dim = default(out_dim, channels)
+
+        out_dim = out_dim or channels
         self.final_conv = nn.Sequential(
             block_klass(dim, dim), nn.Conv2d(dim, out_dim, 1)
         )
-    def forward(self, x, time):
+
+    def forward(self, x, time, return_features=None):
+        """
+        Forward pass of the U-Net.
+
+        Args:
+            x (torch.Tensor): Input image tensor (e.g., noisy image).
+            time (torch.Tensor): Time embeddings for the diffusion process.
+            return_features (bool, optional): Overrides the class-level `return_features` setting.
+
+        Returns:
+            If `return_features` is True:
+                - noise_pred: Predicted noise for the diffusion process.
+                - features: Latent features from the bottleneck.
+            Else:
+                - noise_pred: Predicted noise for the diffusion process.
+        """
+        # Use the class-level `return_features` if `return_features` is not provided
+        if return_features is None:
+            return_features = self.return_features
+
         x = self.init_conv(x)
-        t = self.time_mlp(time) if exists(self.time_mlp) else None
-        h = []
-        # downsample
+        t = self.time_mlp(time) if self.time_mlp is not None else None
+
+        h = []  # Store intermediate outputs for skip connections
+
+        # Downsampling
         for block1, block2, attn, downsample in self.downs:
             x = block1(x, t)
             x = block2(x, t)
             x = attn(x)
-            h.append(x)
+            h.append(x)  # Save skip connection
             x = downsample(x)
-        # bottleneck
+
+        # Bottleneck
         x = self.mid_block1(x, t)
         x = self.mid_attn(x)
-        x = self.mid_block2(x, t)
-        # upsample
+        bottleneck_features = self.mid_block2(x, t)  # Extract bottleneck features
+
+        # Upsampling
         for block1, block2, attn, upsample in self.ups:
-            x = torch.cat((x, h.pop()), dim=1)
+            x = torch.cat((x, h.pop()), dim=1)  # Concatenate skip connection
             x = block1(x, t)
             x = block2(x, t)
             x = attn(x)
             x = upsample(x)
 
-        return self.final_conv(x)    
+        noise_pred = self.final_conv(x)
 
-class ContextUNet:
-    def __init__(self, dim, init_dim=None, out_dim=None, **kwargs):
-        self.model = UNet(dim, init_dim, out_dim, **kwargs)
-        # Raise Implementation Error as it's not implemented yet
-        raise NotImplementedError("ContextUnet is not implemented yet")
+        if return_features:
+            # Return both noise prediction and bottleneck features
+            return noise_pred, bottleneck_features
+        else:
+            # Return only noise prediction
+            return noise_pred

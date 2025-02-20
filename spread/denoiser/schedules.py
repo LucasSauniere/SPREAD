@@ -58,22 +58,22 @@ class CosineBetaSchedule(BetaSchedule):
         return torch.clamp(betas, 0, 0.999)
 
 
-class SigmoidBetaSchedule(BetaSchedule):
-    def __init__(self, timesteps: int, start: int = -3, end: int = 3, tau: int = 1, clamp_min: float = 0):
-        super().__init__(timesteps)
-        self.start = start
-        self.end = end
-        self.tau = tau
-        self.clamp_min = clamp_min
+# class SigmoidBetaSchedule(BetaSchedule):
+#     def __init__(self, timesteps: int, start: int = -3, end: int = 3, tau: int = 1, clamp_min: float = 0):
+#         super().__init__(timesteps)
+#         self.start = start
+#         self.end = end
+#         self.tau = tau
+#         self.clamp_min = clamp_min
 
-    def get_schedule(self) -> Tensor:
-        t = torch.linspace(0, 1, self.timesteps + 1, dtype=torch.float64)
-        v_start = torch.sigmoid(torch.tensor(self.start / self.tau))
-        v_end = torch.sigmoid(torch.tensor(self.end / self.tau))
-        alphas_cumprod = (-torch.sigmoid((t * (self.end - self.start) + self.start) / self.tau) + v_end) / (v_end - v_start)
-        alphas_cumprod = alphas_cumprod.clone() / alphas_cumprod[0]  # Clone to avoid in-place operation
-        betas = 1 - (alphas_cumprod[1:] / alphas_cumprod[:-1])
-        return torch.clamp(betas, self.clamp_min, 0.999)
+#     def get_schedule(self) -> Tensor:
+#         t = torch.linspace(0, 1, self.timesteps + 1, dtype=torch.float64)
+#         v_start = torch.sigmoid(torch.tensor(self.start / self.tau))
+#         v_end = torch.sigmoid(torch.tensor(self.end / self.tau))
+#         alphas_cumprod = (-torch.sigmoid((t * (self.end - self.start) + self.start) / self.tau) + v_end) / (v_end - v_start)
+#         alphas_cumprod = alphas_cumprod.clone() / alphas_cumprod[0]  # Clone to avoid in-place operation
+#         betas = 1 - (alphas_cumprod[1:] / alphas_cumprod[:-1])
+#         return torch.clamp(betas, self.clamp_min, 0.999)
 
 # Build Hyperbolic beta schedule knowing alpha_t is defined by 1/(1 + 1/(T-t))
 class HyperbolicBetaSchedule(BetaSchedule):
@@ -144,7 +144,9 @@ def build_beta_schedule(timesteps: int, type: str, **kwargs) -> dict:
     posterior_mean_coef2 = (1.0 - alphas_cumprod_prev) * torch.sqrt(alphas) / (1.0 - alphas_cumprod)
 
     # Construct and return all necessary constants in a dictionary
+    timesteps = torch.linspace(0, 1, timesteps + 1, dtype=torch.float64)
     const_dict = {
+        'timesteps': timesteps,
         'betas': betas,
         'alphas_cumprod': alphas_cumprod,
         'alphas_cumprod_prev': alphas_cumprod_prev,

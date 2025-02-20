@@ -1,14 +1,13 @@
 
 from .data_utils import PSF_Reader,display_datasets
 
+from .denoiser.diffusion import GaussianDiffusion
+
+from .trainer import Trainer_Spread
+
 import matplotlib.pyplot as plt
 # Set default font size
-plt.rcParams['font.size'] = 18
-
-# from spread.gaussian_diffusion import GaussianDiffusion, Unet
-# from spread.weighted_objective_gaussian_diffusion import WeightedObjectiveGaussianDiffusion
-# from spread.elucidated_diffusion import ElucidatedDiffusion
-# from spread.v_param_continuous_time_gaussian_diffusion import VParamContinuousTimeGaussianDiffusion
+plt.rcParams['font.size'] = 26
 
 # from spread.classifier.models import LeNet5 ; from spread.classifier.trainer import Trainer_Classifier
 

@@ -128,3 +128,24 @@ def compute_ssim(true_psf, predicted_psf):
     # Now compute SSIM
     return ssim(predicted_psf, true_psf, data_range=true_psf.max() - true_psf.min()).item()
 
+
+
+# Helper function: compute per-sample error over all dimensions except the first.
+def compute_persample_error(true_arr, den_arr, mode):
+    axes = tuple(range(1, true_arr.ndim))
+    if mode == "rmse":
+        error = np.sqrt(np.mean((true_arr - den_arr)**2, axis=axes))
+    elif mode == "mae":
+        error = np.mean(np.abs(true_arr - den_arr), axis=axes)
+    elif mode == "mse":
+        error = np.mean((true_arr - den_arr)**2, axis=axes)
+    else:
+        raise ValueError("Invalid error_mode. Choose 'rmse', 'mae' or 'mse'.")
+    return error
+
+
+# Helper function: convert input to a NumPy array if it is a torch.Tensor.
+def to_numpy(arr):
+    if isinstance(arr, torch.Tensor):
+        return arr.cpu().numpy()
+    return np.array(arr)

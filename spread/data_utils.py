@@ -410,3 +410,12 @@ class PSF_Reader:
         # Add the model name at the very beginning of the saved model 
         final_model_save = final_model_save.replace('NewtonianTelescope_',modelname+'_NewtonianTelescope_')
         return final_model_save
+
+
+    def get_rec_path(self):
+        # return self.filepath.replace("datasets", "reconstructions")
+        # return self.filepath.replace("PSFCraft", "reconstructions")
+        splitted = self.filepath.split("/")
+        beg_path,filename = splitted[:4], splitted[-1]
+        rec_path = '/'.join(beg_path+['spread','reconstructions']+[filename])
+        return rec_path
