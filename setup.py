@@ -25,7 +25,7 @@ setup(
     'numpy>=1.20.0',
     'h5py',
     'ipykernel',
-    'ipywidgets'
+    'ipywidgets',
     'pillow>=5.3.0,!=8.3.*',
     'pytorch-fid',
     'scipy',
