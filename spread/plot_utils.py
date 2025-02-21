@@ -318,19 +318,6 @@ def plot_error_vs_snr(dict_data, data_type="psfs", error_mode="rmse",index_max=N
     mean_err_true, std_err_true = calc_bin_stats(snrs, error_true, log_bins, bin_centers)
     mean_err_pred, std_err_pred = calc_bin_stats(snrs, error_pred, log_bins, bin_centers)
 
-    # if data_type.lower() == "psfs":
-    #     # scatter_label_true = r"$x_0 \;, \hat{x}_0^{(t)}$"
-    #     # scatter_label_pred = r"$x_0 \;, \hat{x}_0^{(\hat{t})}$"
-    #     title_str = "Error vs SNR for PSF"
-    # elif data_type.lower() == "coefs":
-    #     scatter_label_true = r"$\alpha \;, \hat{\alpha}^{(t)}$"
-    #     scatter_label_pred = r"$\alpha \;, \hat{\alpha}^{(\hat{t})}$"
-    #     title_str = "Error vs SNR for Coefficients"
-    # else:
-    #     scatter_label_true = "True Denoise Data Points"
-    #     scatter_label_pred = "Predicted Denoise Data Points"
-    #     title_str = "Error vs SNR"
-
     scatter_label_true = dict_data_copy['array_true']['notation'] +' , '+ dict_data_copy['array_denoised_true']['notation']
     scatter_label_pred = dict_data_copy['array_true']['notation'] +' , '+ dict_data_copy['array_denoised_pred']['notation']
     title_str = "Error vs SNR for "+ data_type.capitalize()
@@ -493,15 +480,6 @@ def display_predictions_single(labels,predicted_coeffs, err_type='rmse'):
 
 
 from scipy.stats import gaussian_kde
-
-# params = {
-#     "ytick.color": "w",
-#     "xtick.color": "w",
-#     "axes.labelcolor": "w",
-#     "axes.edgecolor": "w",
-#     "text.color": "w"  # This sets all text to white
-# }
-# plt.rcParams.update(params)
 
 def display_predictions_radial(y_true,y_pred, wfe_budget,method="contour",transparent=False,save_plots=False):
 

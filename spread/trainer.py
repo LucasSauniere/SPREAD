@@ -106,6 +106,18 @@ class Trainer_Spread(nn.Module):
                 # print(predicted_coefficients.shape, batch_target.shape)
                 loss = criterion(predicted_coefficients, batch_target)
 
+            elif task_name == "ZerNet_eps":
+                all_timesteps = config["all_timesteps"]
+
+                random_indexes = torch.randint(0,all_timesteps.shape[0],(batch_image.size(0),), device=all_timesteps.device)
+                batch_timesteps = all_timesteps[random_indexes]
+
+                noise = torch.randn_like(batch_image)
+                noisy_images = self.task_configs["Diffusion"]["model"].q_sample(batch_image, \
+                                                                    batch_timesteps.to(self.device), noise=noise)
+                predicted_coefficients = model(noisy_images)
+                loss = criterion(predicted_coefficients, batch_target)
+
             elif task_name == "StepNet":
 
                 num_timesteps = config["diffusion"].num_timesteps
@@ -177,6 +189,19 @@ class Trainer_Spread(nn.Module):
                 predicted_coefficients = model(batch_image)
                 loss = criterion(predicted_coefficients, batch_target)
 
+            elif task_name == "ZerNet_eps":
+                all_timesteps = config["all_timesteps"]
+
+                random_indexes = torch.randint(0,all_timesteps.shape[0],(batch_image.size(0),), device=all_timesteps.device)
+                batch_timesteps = all_timesteps[random_indexes]
+
+                noise = torch.randn_like(batch_image)
+                noisy_images = self.task_configs["Diffusion"]["model"].q_sample(batch_image, \
+                                                                    batch_timesteps.to(self.device), noise=noise)
+                predicted_coefficients = model(noisy_images)
+                loss = criterion(predicted_coefficients, batch_target)
+
+
             elif task_name == "StepNet":
                 num_timesteps = config["diffusion"].num_timesteps
                 batch_timesteps = torch.randint(
@@ -214,6 +239,10 @@ class Trainer_Spread(nn.Module):
         for task_name, config in self.task_configs.items():
             print("\n")
             # print(f"Training task: {task_name}")
+
+            if config["num_epochs"] == 0:  # Check if num_epochs is 0
+                print(f"Skipping task {task_name} as num_epochs is set to 0.")
+                continue  # Skip to the next task
 
             # Early stopping parameters
             enable_early_stopping = config.get("enable_early_stopping", False)
@@ -273,12 +302,6 @@ class Trainer_Spread(nn.Module):
         model.eval()
 
         model_path = psf_reader.get_model_path(task_name)
-
-        # if task_name != "StepNet":
-        #     model_path = psf_reader.get_model_path(task_name)
-        # else : 
-        #     # model_path = psf_reader.get_model_path("ZerNet")
-        #     model_path = "something_else"
 
         # Save the model
         torch.save({
@@ -346,8 +369,17 @@ class Trainer_Spread(nn.Module):
         """
         import matplotlib.pyplot as plt
 
-        num_tasks = len(self.history)
+        # Filter tasks to include only those with num_epochs > 0
+        filtered_history = {task_name: losses for task_name, losses in self.history.items()
+                        if len(losses["train_loss"]) > 0}
+
+        num_tasks = len(filtered_history)
+        
         fig, axes = plt.subplots(1, num_tasks, figsize=(6 * num_tasks, 5), sharey=True)
+
+        if num_tasks == 0:  # Handle the case where no tasks have training data
+            print("No tasks with training data to plot.")
+            return
 
         # If there's only one task, wrap the single axis in a list for consistent indexing
         if num_tasks == 1:
