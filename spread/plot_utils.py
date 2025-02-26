@@ -481,14 +481,48 @@ def display_predictions_single(labels,predicted_coeffs, err_type='rmse'):
 
 from scipy.stats import gaussian_kde
 
-def display_predictions_radial(y_true,y_pred, wfe_budget,method="contour",transparent=False,save_plots=False):
+def display_predictions_radial(y_true,y_pred, wfe_budget,method="contour",transparent=False,save_plots=False,radial_order=None):
 
     y_true_cpu = y_true.detach().cpu().numpy().copy() if isinstance(y_true, torch.Tensor) else y_true.copy()
     y_pred_cpu = y_pred.detach().cpu().numpy().copy() if isinstance(y_pred, torch.Tensor) else y_pred.copy()
 
     N_orders = y_true_cpu.shape[1]
 
+    generate_groups = lambda N_orders: [list(range(N_orders)[sum(range(i)):sum(range(i+1))]) \
+                    for i in range(1, N_orders) if sum(range(i))<N_orders][1:]
     GROUPS = generate_groups(N_orders+1)
+
+    if radial_order is not None:
+        if radial_order not in range(1,len(GROUPS)+1):
+            raise ValueError("radial_order must be in : ", range(1,len(GROUPS)+1))
+        
+        else : 
+            subgroup = GROUPS[radial_order-1]
+
+            fig,ax = plt.subplots(1,1,figsize=(10, 2))
+
+            y_true_subgroup = y_true_cpu[:,subgroup[0]-1:subgroup[-1]].flatten()
+            y_pred_subgroup = y_pred_cpu[:,subgroup[0]-1:subgroup[-1]].flatten()
+
+            h = ax.hist2d(y_true_subgroup, y_pred_subgroup, bins=30, cmap='Blues')
+            plt.colorbar(h[3], ax=ax, label='Count in bin')
+
+            max_amp = wfe_budget[subgroup[0]:subgroup[-1]][0]/100
+            ax.plot([-max_amp, max_amp], [-max_amp, max_amp], 'r--', label='y=x')
+            ax.axhline(0, color='black',linewidth=0.5)
+   
+            ax.set_xlabel('True Coefficients')
+            ax.set_ylabel('Predicted Coefficients')
+
+            ax.set_title(r'$n=%s$' %(radial_order))
+            ax.legend()
+            max_value = wfe_budget[subgroup[0]:subgroup[-1]][0]/100
+            ax.set_xlim(-max_value,max_value)
+            ax.set_ylim(-max_value,max_value)
+
+            plt.show()
+            return 
+
     num_radial_orders = len(GROUPS)
     # print(num_radial_orders)
     fig,axes = plt.subplots(2,3,figsize=(20, 6)) if num_radial_orders==6 else plt.subplots(1,num_radial_orders,figsize=(20, 4))
