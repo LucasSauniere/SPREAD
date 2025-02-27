@@ -3,7 +3,8 @@ import os ; import sys
 
 # Define configurations
 configurations = [
-    (False, False),
+    # (False, False),(True, False),(True, True)
+    (True, False),(True, True)
 ]
 
 try:
