@@ -5,8 +5,8 @@ import numpy as np
 
 from collections import OrderedDict
 
-import logging
-_log = logging.getLogger('psfcraft')
+# import logging
+# _log = logging.getLogger('psfcraft')
 
 poppy.conf.use_multiprocessing = True
 poppy.conf.use_fftw = False
@@ -138,7 +138,7 @@ class GenericTelescope(poppy.instrument.Instrument):
 
         """
 
-        _log.info("Creating optical system model:")
+        # _log.info("Creating optical system model:")
 
         self._extra_keywords = OrderedDict()  # Place to save info we later want to put
                                               # into the FITS header for each PSF.
@@ -146,7 +146,7 @@ class GenericTelescope(poppy.instrument.Instrument):
         if options is None: options = self.options
         if detector_oversample is None: detector_oversample = fft_oversample
 
-        _log.debug("Oversample: %d  %d " % (fft_oversample, detector_oversample))
+        # _log.debug("Oversample: %d  %d " % (fft_oversample, detector_oversample))
         optsys = poppy.OpticalSystem(
             name='{telescope}+{version}'.format(telescope=self.name, version=self.version),
             oversample=fft_oversample
@@ -157,21 +157,21 @@ class GenericTelescope(poppy.instrument.Instrument):
             offy = options.get('source_offset_y', 0)
             optsys.source_offset_r = np.sqrt(offx ** 2 + offy ** 2)
             optsys.source_offset_theta = np.rad2deg(np.arctan2(-offx, offy))
-            _log.debug("Source offset from X,Y = ({}, {}) is (r,theta) = {},{}".format(
-                offx, offy, optsys.source_offset_r, optsys.source_offset_theta))
+            # _log.debug("Source offset from X,Y = ({}, {}) is (r,theta) = {},{}".format(
+            #     offx, offy, optsys.source_offset_r, optsys.source_offset_theta))
         if 'source_offset_r' in options:
             optsys.source_offset_r = options['source_offset_r']
         if 'source_offset_theta' in options:
             optsys.source_offset_theta = options['source_offset_theta']
 
         # ---- Add the telescope pupil
-        _log.debug("Adding the telescope pupil.")
+        # _log.debug("Adding the telescope pupil.")
         pupil_optic = self._get_telescope_pupil()
         optsys.add_pupil(pupil_optic)
 
         # ---- Add the telescope aberrations
         if self.wfe_coefficients is not None and sum(self.wfe_coefficients )!=0:
-            _log.debug("Adding the telescope aberrations.")
+            # _log.debug("Adding the telescope aberrations.")
             tel_abberations = self._get_telescope_aberrations()
             optsys.add_pupil(tel_abberations)
 
