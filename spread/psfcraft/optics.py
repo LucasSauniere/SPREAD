@@ -79,7 +79,10 @@ class NewtonianTelescopeAperture(poppy.CompoundAnalyticOptic):
             version , N_branches = optical_system_version.split('_')
             return getattr(self, f'optical_compounds_v{version}')(int(N_branches),*args,**kwargs)
         else : 
-            return getattr(self, f'optical_compounds_v{optical_system_version}')(*args,**kwargs)
+            try : 
+                return getattr(self, f'optical_compounds_v{optical_system_version}')(*args,**kwargs)
+            except AttributeError:
+                raise AttributeError(f"Version {optical_system_version} not implemented.")
     
     def optical_compounds_v0(self):
         '''
