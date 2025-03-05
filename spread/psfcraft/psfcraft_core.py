@@ -246,7 +246,7 @@ class NewtonianTelescope(GenericTelescope):
     secondary_radius = primary_radius / 5
     # secondary_radius = 11e-2
 
-    wfe_coefficients = [0.]
+    wfe_coefficients = np.zeros(20)
 
     def __init__(self, 
                  name=name, version=version, 
