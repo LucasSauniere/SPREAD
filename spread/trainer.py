@@ -7,6 +7,7 @@ from torchvision import transforms
 import matplotlib.pyplot as plt
 
 import h5py 
+from spread.pytorch_utils import RMSELoss
 
 import kornia.augmentation as K_aug
 
@@ -28,7 +29,7 @@ class Trainer_Spread(nn.Module):
             default_early_stopping_patience (int): Default patience for early stopping if not specified in task configs.
             default_early_stopping_delta (float): Default delta for early stopping if not specified in task configs.
         """
-        super(Trainer_Spread,self).__init__()
+        super(Trainer_Spread, self).__init__()
         self.task_configs = task_configs
         self.train_loader = train_loader
         self.val_loader = val_loader
@@ -64,10 +65,14 @@ class Trainer_Spread(nn.Module):
         """
         config = self.task_configs[task_name]
         model = self.get_model(task_name, config)
-        # optimizer = config.get("optimizer",None)
-        # criterion = config.get("criterion",None)
-        optimizer = config["optimizer"]
-        criterion = config["criterion"]
+
+        optimizer = config.get("optimizer")
+        if optimizer is None:
+            raise KeyError(f"Optimizer not found in {task_name} config")
+        criterion = config.get("criterion")
+        if criterion is None:
+            raise KeyError(f"Criterion not found in {task_name} config")
+
         model.train()
 
         running_loss = 0.0
@@ -116,9 +121,20 @@ class Trainer_Spread(nn.Module):
                 predicted_noise = model(noisy_images, batch_timesteps)
                 loss = criterion(predicted_noise, noise)
 
-            elif task_name == "ZerNet":
+            elif task_name == "ZerNet_0":
                 predicted_coefficients = model(batch_image)
-                # print(predicted_coefficients.shape, batch_target.shape)
+                loss = criterion(predicted_coefficients, batch_target)
+
+            elif task_name == "ZerNet":
+                all_timesteps = config["all_timesteps"]
+
+                random_indexes = torch.randint(0,all_timesteps.shape[0],(batch_image.size(0),), device=all_timesteps.device)
+                batch_timesteps = all_timesteps[random_indexes]
+
+                noise = torch.randn_like(batch_image)
+                noisy_images = self.task_configs["Diffusion"]["model"].q_sample(batch_image, \
+                                                                    batch_timesteps.to(self.device), noise=noise)
+                predicted_coefficients = model(noisy_images)
                 loss = criterion(predicted_coefficients, batch_target)
 
             elif task_name == "ZerNet_eps":
@@ -130,14 +146,6 @@ class Trainer_Spread(nn.Module):
                 noise = torch.randn_like(batch_image)
                 noisy_images = self.task_configs["Diffusion"]["model"].q_sample(batch_image, \
                                                                     batch_timesteps.to(self.device), noise=noise)
-                # try : 
-                #     noisy_images = self.task_configs["Diffusion"]["model"].q_sample(batch_image, \
-                #                                                     batch_timesteps.to(self.device), noise=noise)
-                # except KeyError:
-                #     try : noisy_images = config["diffusion"].q_sample(batch_image, \
-                #                                                     batch_timesteps.to(self.device), noise=noise)
-                #     except KeyError:
-                #         raise KeyError("No GaussianDiffusion found, you must specify it either in the task_configs of Diffusion or in the task_configs of ZerNet_eps")
                 predicted_coefficients = model(noisy_images)
                 loss = criterion(predicted_coefficients, batch_target)
 
@@ -152,11 +160,9 @@ class Trainer_Spread(nn.Module):
                 )
                 batch_t_copy = batch_timesteps.clone()
                 noise = torch.randn_like(batch_image)
-                # Augmented version
-                # augmented_image = torch.stack([augmentation(img.cpu()).to(self.device) for img in batch_image])
-                # noisy_images = config["diffusion"].q_sample(augmented_image, batch_timesteps, noise=noise)
-                # Original version
-                noisy_images = config["diffusion"].q_sample(batch_image, batch_timesteps, noise=noise)
+                # Now apply augmentation in a batched way directly on GPU:
+                augmented_image = batch_augmentation(batch_image)
+                noisy_images = config["diffusion"].q_sample(augmented_image, batch_timesteps, noise=noise)
 
                 # Predict normalized timesteps
                 predicted_timesteps = model(noisy_images)
@@ -187,8 +193,19 @@ class Trainer_Spread(nn.Module):
         """
         config = self.task_configs[task_name]
         model = self.get_model(task_name, config)
-        criterion = config["criterion"]
+        criterion = config.get("criterion")
+        if criterion is None:
+            raise KeyError(f"Criterion not found in {task_name} config")
         model.eval()
+
+        # Define a batch augmentation module:
+        batch_augmentation = K_aug.AugmentationSequential(
+            K_aug.RandomHorizontalFlip(p=0.5),
+            K_aug.RandomVerticalFlip(p=0.5),
+            K_aug.RandomRotation(degrees=15),
+            # K_aug.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.1),
+            data_keys=["input"]
+        ).to(self.device)  # Send augmentation to GPU
 
         running_loss = 0.0
         for batch in self.val_loader:
@@ -196,18 +213,38 @@ class Trainer_Spread(nn.Module):
             batch_target = batch[1].to(self.device)
 
             if task_name == "Diffusion":
+                # Apply data augmentation only to the diffusion task
+                # augmented_image = torch.stack([augmentation(img.cpu()).to(self.device) for img in batch_image])
+
+                # Now apply augmentation in a batched way directly on GPU:
+                augmented_image = batch_augmentation(batch_image)
+
+                # augmented_image = batch_image.clone()
+                # Use num_timesteps from the model
                 batch_timesteps = torch.randint(
-                    0, config["model"].num_timesteps,
-                    (batch_image.size(0),),
+                    0, config["model"].num_timesteps,  # Access num_timesteps directly from the model
+                    (augmented_image.size(0),),
                     device=self.device,
                 )
-                noise = torch.randn_like(batch_image)
-                noisy_images = config["model"].q_sample(batch_image, batch_timesteps, noise=noise)
+                noise = torch.randn_like(augmented_image)
+                noisy_images = config["model"].q_sample(augmented_image, batch_timesteps, noise=noise)
                 predicted_noise = model(noisy_images, batch_timesteps)
                 loss = criterion(predicted_noise, noise)
 
-            elif task_name == "ZerNet":
+            elif task_name == "ZerNet_0":
                 predicted_coefficients = model(batch_image)
+                loss = criterion(predicted_coefficients, batch_target)
+
+            elif task_name == "ZerNet":
+                all_timesteps = config["all_timesteps"]
+
+                random_indexes = torch.randint(0,all_timesteps.shape[0],(batch_image.size(0),), device=all_timesteps.device)
+                batch_timesteps = all_timesteps[random_indexes]
+
+                noise = torch.randn_like(batch_image)
+                noisy_images = self.task_configs["Diffusion"]["model"].q_sample(batch_image, \
+                                                                    batch_timesteps.to(self.device), noise=noise)
+                predicted_coefficients = model(noisy_images)
                 loss = criterion(predicted_coefficients, batch_target)
 
             elif task_name == "ZerNet_eps":
@@ -224,7 +261,9 @@ class Trainer_Spread(nn.Module):
 
 
             elif task_name == "StepNet":
+
                 num_timesteps = config["diffusion"].num_timesteps
+                # Generate noisy images and normalized timesteps
                 batch_timesteps = torch.randint(
                     0, num_timesteps,
                     (batch_image.size(0),),
@@ -232,7 +271,9 @@ class Trainer_Spread(nn.Module):
                 )
                 batch_t_copy = batch_timesteps.clone()
                 noise = torch.randn_like(batch_image)
-                noisy_images = config["diffusion"].q_sample(batch_image, batch_timesteps, noise=noise)
+                # Now apply augmentation in a batched way directly on GPU:
+                augmented_image = batch_augmentation(batch_image)
+                noisy_images = config["diffusion"].q_sample(augmented_image, batch_timesteps, noise=noise)
 
                 # Predict normalized timesteps
                 predicted_timesteps = model(noisy_images)
@@ -240,7 +281,7 @@ class Trainer_Spread(nn.Module):
                 # Normalize timesteps by dividing by num_timesteps
                 normalized_timestep = batch_t_copy / num_timesteps
 
-                # Compute regression loss (MSELoss)
+                # Compute regression loss
                 loss = criterion(predicted_timesteps, normalized_timestep)
 
             else:
@@ -421,8 +462,10 @@ class Trainer_Spread(nn.Module):
             ax.set_yscale("log")  # Use logarithmic scale for better visualization
             if task_name == "ZerNet_eps":
                 ax.set_title(r"$\text{ZerNet}_{\epsilon}$ Loss")
-            elif task_named == "ZerNet":
+            elif task_name == "ZerNet_0":
                 ax.set_title(r"$\text{ZerNet}_0$ Loss")
+            elif task_name == "ZerNet":
+                ax.set_title(r"$\text{ZerNet}$ Loss")
             else:
                 ax.set_title(f"{task_name.capitalize()} Loss")
             ax.set_xlabel("Epoch")
@@ -561,19 +604,6 @@ class Trainer_Spread(nn.Module):
         """
         This functions goes from original images to estimated coefficients based on all kinds of images.
         """
-        # # If the file already exists, ask the user if they want to replace it
-        # if os.path.exists(rec_path):
-        #     print("File already exists.")
-        #     remove = input("Do you want to remove it? (y/n) ").lower()
-        #     while remove not in ["y","n"]:
-        #         remove = input("Do you want to remove it? (y/n) ").lower()
-        #     if remove == "y":
-        #         os.remove(rec_path)
-        #         print("File removed.")
-
-        #     else:
-        #         print("File not removed. Can't process and save.")
-        #         return None
 
         psfs_true, psfs_noisy, psfs_den_true, psfs_den_pred, \
             coefs_true, coefs_clean_pred, coefs_den_true, coefs_den_pred, \
@@ -705,7 +735,7 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
     """
 
     if task_names is None:
-        task_names = ["StepNet", "ZerNet", "Diffusion"]  # Default tasks if none specified
+        task_names = ["StepNet", "ZerNet_0", "ZerNet", "ZerNet_eps", "Diffusion"]  # Default tasks if none specified
 
     img_size = psf_reader.psf_size
     num_timesteps = 1000
@@ -736,28 +766,55 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
                 "optimizer": optimizer,  # Assign the created optimizer
                 "scheduler": scheduler,  # Assign the scheduler using the correct optimizer
                 "criterion": criterion,
-                "num_epochs": 200,
+                "num_epochs": 80,
                 "enable_early_stopping": True,
                 "early_stopping_patience": 70,
                 "early_stopping_delta": 1e-5,
             }
 
 
-    if "ZerNet" in task_names or "ZerNet_eps" in task_names:
+    if "ZerNet" in task_names or "ZerNet_eps" in task_names or "ZerNet_0" in task_names:
         from spread.classifier import ZerNet
 
-    if "ZerNet" in task_names:
+    if "ZerNet_0" in task_names:
         classifier_0 = ZerNet(num_classes=psf_reader.N_orders).to(device)
 
         classifier_optimizer_0 = torch.optim.Adam(classifier_0.parameters(), lr=1e-3)
         classifier_scheduler_0 = torch.optim.lr_scheduler.ReduceLROnPlateau(classifier_optimizer_0, mode='min', factor=0.5, patience=5, )   
-        criterion_0 = torch.nn.MSELoss()
+        # criterion_0 = torch.nn.MSELoss()
+        from spread.pytorch_utils import RMSELoss
+        criterion_0 = RMSELoss()
 
-        task_configs["ZerNet"] = {"model": classifier_0} if load_models_only else { # Conditional config
+        task_configs["ZerNet_0"] = {"model": classifier_0} if load_models_only else { # Conditional config
             "model": classifier_0,
             "optimizer": classifier_optimizer_0, # Include optimizer if not load_models_only
             "scheduler": classifier_scheduler_0,
             "criterion": criterion_0,
+            "num_epochs": 100, # ... and other training parameters
+            "enable_early_stopping": True,
+            "early_stopping_patience": 30,
+            "early_stopping_delta": 2e-5,
+        }
+
+    if "ZerNet" in task_names:
+        classifier = ZerNet(num_classes=psf_reader.N_orders).to(device)
+
+        classifier_optimizer = torch.optim.Adam(classifier.parameters(), lr=1e-3)
+        classifier_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(classifier_optimizer, mode='min', factor=0.5, patience=5, )   
+        # criterion_0 = torch.nn.MSELoss()
+        from spread.pytorch_utils import RMSELoss
+        criterion = RMSELoss()
+
+        # Train ZerNet to be robust for mistakes in the timesteps estimation.
+        all_timesteps_residuals = torch.rand(psf_reader.num_samples_train) * 50
+        all_timesteps_residuals = all_timesteps_residuals.long()
+
+        task_configs["ZerNet"] = {"model": classifier} if load_models_only else { # Conditional config
+            "model": classifier,
+            "all_timesteps": all_timesteps_residuals,
+            "optimizer": classifier_optimizer, # Include optimizer if not load_models_only
+            "scheduler": classifier_scheduler,
+            "criterion": criterion,
             "num_epochs": 100, # ... and other training parameters
             "enable_early_stopping": True,
             "early_stopping_patience": 30,
@@ -769,9 +826,11 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
         
         classifier_optimizer_eps = torch.optim.Adam(classifier_eps.parameters(), lr=1e-3)
         classifier_scheduler_eps = torch.optim.lr_scheduler.ReduceLROnPlateau(classifier_optimizer_eps, mode='min', factor=0.5, patience=5, )
-        criterion_eps = torch.nn.MSELoss()
+        # criterion_eps = torch.nn.MSELoss()
+        from spread.pytorch_utils import RMSELoss
+        criterion_eps = RMSELoss()
         from spread.denoiser.utils import generate_SNR_sampling
-        min_snr, max_snr = 1e0, 1e6
+        min_snr, max_snr = 1e0, 1e4
         _, all_timesteps = generate_SNR_sampling(min_snr=min_snr, max_snr=max_snr,
                                                 num_timesteps=num_timesteps, num_samples=psf_reader.num_samples_train)
 
@@ -793,9 +852,9 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
         if load_models_only:
             task_configs["StepNet"] = {"model": timestep_estimator, "diffusion": gaussian_diffusion}
         else:
+            from spread.pytorch_utils import RMSELoss
             optimizer = torch.optim.Adam(timestep_estimator.parameters(), lr=1e-3) # Create optimizer ONCE
             scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=100, gamma=0.5) # Reuse optimizer
-            from spread.pytorch_utils import RMSELoss
             task_configs["StepNet"] = {
                 "model": timestep_estimator,
                 "diffusion": gaussian_diffusion,
