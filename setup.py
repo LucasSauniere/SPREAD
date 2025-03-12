@@ -22,7 +22,7 @@ setup(
     'accelerate',
     'art',
     'einops',
-    'numpy>=1.20.0',
+    'numpy>=1.20.0', # VERSION 2.1.2 uncomptaible with PYSYNPHOT
     'h5py',
     'ipykernel',
     'ipywidgets',
@@ -30,6 +30,7 @@ setup(
     'pytorch-fid',
     'scipy',
     'seaborn',
+    'kornia',
     'matplotlib',
     'poppy==1.1.1',
     'torch==2.3.1',
