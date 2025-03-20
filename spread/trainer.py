@@ -599,7 +599,7 @@ class Trainer_Spread(nn.Module):
         )
     
 
-    def process_and_save_reconstructions(self,rec_path,data_loader,batch_t,snrs_true, \
+    def process_and_save_estimations(self,rec_path,data_loader,batch_t,snrs_true, \
                         sampling_method = 'ddpm',return_values=False):
         """
         This functions goes from original images to estimated coefficients based on all kinds of images.
@@ -643,7 +643,7 @@ class Trainer_Spread(nn.Module):
                 timesteps_pred
             )
 
-    def load_reconstructions(self,rec_path):
+    def load_estimations(self,rec_path):
         """
         Load the reconstructions from the file saved by `process_and_save_reconstructions`.
         """

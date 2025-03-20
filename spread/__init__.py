@@ -7,9 +7,14 @@ from .trainer import Trainer_Spread,get_default_task_configs
 
 import matplotlib.pyplot as plt
 # Set default font size
-plt.rcParams['font.size'] = 26
+plt.rcParams['font.size'] = 20
 
 # from spread.classifier.models import LeNet5 ; from spread.classifier.trainer import Trainer_Classifier
 
 # from spread.trainers import Trainer_Classifier, \
     # Trainer_Diffusion, Trainer_Spread
+
+import logging
+
+# Set up the logging
+logging.basicConfig(level=logging.ERROR)

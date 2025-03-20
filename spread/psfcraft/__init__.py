@@ -13,7 +13,10 @@ from poppy import (
     specFromSpectralType,
     fwcentroid,
 )
+import logging
 
+logger = logging.getLogger('poppy')
+logger.setLevel(logging.CRITICAL)
 
 from .generator import PSF_Generator
 
@@ -27,3 +30,4 @@ from .psfcraft_core import GenericTelescope, NewtonianTelescope
 from .reconstruction import PSF_Reconstruction
 
 from .utils import diff_plot_psf
+

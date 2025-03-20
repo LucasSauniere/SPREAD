@@ -61,7 +61,7 @@ class PSF_Reconstruction:
             mini,maxi,mean,std = dict['min'],dict['max'],dict['mean'],dict['std']
         except :
             raise ValueError('which must be one of the following : X , X_noisy , Y , Y_abs')
-        return psf*(maxi-mini)+mini
+        return (psf-mini)/(maxi-mini)
     
     def denormalize_psf(self,psf,which='X'):
         try : 

@@ -11,8 +11,8 @@ import numpy as np
 global_path = os.environ.get('GLOBAL_PATH')
 # global_path = "/renoir/sauniere/Desktop/Thesis/Modules/psfcraft/data"
 
-get_path_data = lambda optics_name,optics_version : os.path.join(global_path,"PSFCraft",optics_name,'v'+optics_version)
-get_path_model = lambda optics_name,optics_version : os.path.join(global_path,"PSFZerNet",optics_name,'v'+optics_version)
+get_path_data = lambda optics_name,optics_version : os.path.join(global_path,"PSFCraft",str(optics_name),'v'+str(optics_version))
+get_path_model = lambda optics_name,optics_version : os.path.join(global_path,"PSFZerNet",str(optics_name),'v'+str(optics_version))
 
 def list_datasets(optics_name='', optics_version='', psf_size='', num_psfs='', N_orders='', chromatism='', base_path=os.path.join(global_path,"PSFCraft")):
     """
@@ -235,6 +235,8 @@ class PSF_Reader:
                                   psf_size=psf_size, num_psfs=num_psfs, N_orders=N_orders,
                                   chromatism=chromatism, wavelength=wavelength)
         self.dict_params = dict_params
+        self.optics_name = dict_params['optics_name']
+        self.optics_version = dict_params['optics_version']
         self.filename_psfs = filename_psfs
         print(f"Reading PSFs from file: {filename_psfs}")
 
@@ -244,6 +246,9 @@ class PSF_Reader:
 
         self.load_metadata()
         self.N_orders = self.max_J - self.min_J
+
+        self.optics_name = dict_params['optics_name']
+        self.optics_version = dict_params['optics_version']
 
     def load_metadata(self):
         """
@@ -368,6 +373,7 @@ class PSF_Reader:
         train_size = int(proportions[0] * dataset_size)
         test_size = int(proportions[1] * dataset_size)
         val_size = int(proportions[2] * dataset_size) if len(proportions) == 3 else 0
+        self.num_samples_train = train_size
 
         # Adjust sizes to ensure the splits add up to the dataset size
         remaining_size = dataset_size - (train_size + test_size + val_size)
@@ -412,10 +418,14 @@ class PSF_Reader:
         return final_model_save
 
 
-    def get_rec_path(self):
+    def get_predictions_path(self):
         # return self.filepath.replace("datasets", "reconstructions")
         # return self.filepath.replace("PSFCraft", "reconstructions")
         splitted = self.filepath.split("/")
         beg_path,filename = splitted[:4], splitted[-1]
-        rec_path = '/'.join(beg_path+['spread','reconstructions']+[filename])
+        rec_path = '/'.join(beg_path+['spread','estimations']+[filename])
+
+        use_absolution = self.use_absolution ; full_absolution_even = self.full_absolution_even
+        attribute_sym = "FullSym" if full_absolution_even else ("PartSym" if use_absolution else "NoSym")
+        rec_path = rec_path.replace(self.optics_name,attribute_sym+'_'+self.optics_name)
         return rec_path

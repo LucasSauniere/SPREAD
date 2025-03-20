@@ -45,7 +45,7 @@ def main(use_absolution, full_absolution_even, optics_version, wavelength='1000'
     ####################################################################################
     ######################## Classifier Setup ########################################
     ####################################################################################
-    from spread.combined import ZerNet
+    from spread.classifier import ZerNet
 
     classifier = ZerNet(num_classes=psf_reader.N_orders).to(device)
     classifier_criterion = nn.MSELoss()
@@ -60,15 +60,15 @@ def main(use_absolution, full_absolution_even, optics_version, wavelength='1000'
             "optimizer": classifier_optimizer,
             "scheduler": classifier_scheduler,
             "criterion": classifier_criterion,
-            "num_epochs": 10,
+            "num_epochs": 200,
             "enable_early_stopping": True,
             "early_stopping_patience": 40,
             "early_stopping_delta": 2e-5,
         },
     }
 
-    from spread.combined import UnifiedTrainer
-    trainer = UnifiedTrainer(task_configs, train_loader, val_loader, device=device)
+    from spread import Trainer_Spread
+    trainer = Trainer_Spread(task_configs, train_loader, val_loader, device=device)
 
     # Train the model(s)
     trainer.train()
