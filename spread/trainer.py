@@ -585,15 +585,29 @@ class Trainer_Spread(nn.Module):
         coefs_den_true = zernet_classifier(psfs_den_true).detach()
         coefs_den_pred = zernet_classifier(psfs_den_pred).detach()
 
+        # Compute the progressive reconstructed psfs
+        from spread.psfcraft import PSF_Reconstruction
+        reconstruction = PSF_Reconstruction(psf_reader)
+        
+        psfs_rec_clean, psfs_rec_true, psfs_rec_pred = reconstruction.progressive_reconstructions(
+                                                                    [coefs_clean_pred, coefs_den_true, coefs_den_pred]
+                                                                )
+
         return (
             all_images,
             noisy_images,
             psfs_den_true,
             psfs_den_pred,
+
+            psfs_rec_clean, 
+            psfs_rec_true, 
+            psfs_rec_pred,
+
             all_coefficients,
             coefs_clean_pred,
             coefs_den_true,
             coefs_den_pred,
+
             batch_t,
             predicted_timesteps.detach()
         )
@@ -606,9 +620,10 @@ class Trainer_Spread(nn.Module):
         """
 
         psfs_true, psfs_noisy, psfs_den_true, psfs_den_pred, \
-            coefs_true, coefs_clean_pred, coefs_den_true, coefs_den_pred, \
-                timesteps_true, timesteps_pred = self.predict_spread(data_loader,\
-                                                batch_t = batch_t, sampling_method = sampling_method)
+            psfs_rec_clean, psfs_rec_true, psfs_rec_pred, \
+                coefs_true, coefs_clean_pred, coefs_den_true, coefs_den_pred, \
+                    timesteps_true, timesteps_pred = self.predict_spread(data_loader,\
+                                                    batch_t = batch_t, sampling_method = sampling_method)
 
         from .utils import to_numpy
 
@@ -619,10 +634,16 @@ class Trainer_Spread(nn.Module):
             f.create_dataset('psfs_noisy', data=to_numpy(psfs_noisy))
             f.create_dataset('psfs_den_true', data=to_numpy(psfs_den_true))
             f.create_dataset('psfs_den_pred', data=to_numpy(psfs_den_pred))
+
+            f.create_dataset('psfs_rec_clean', data=to_numpy(psfs_rec_clean))
+            f.create_dataset('psfs_rec_true', data=to_numpy(psfs_rec_true))
+            f.create_dataset('psfs_rec_pred', data=to_numpy(psfs_rec_pred))
+
             f.create_dataset('coefs_true', data=to_numpy(coefs_true))
             f.create_dataset('coefs_clean_pred', data=to_numpy(coefs_clean_pred))
             f.create_dataset('coefs_den_true', data=to_numpy(coefs_den_true))
             f.create_dataset('coefs_den_pred', data=to_numpy(coefs_den_pred))
+
             f.create_dataset('timesteps_true', data=to_numpy(timesteps_true))
             f.create_dataset('timesteps_pred', data=to_numpy(timesteps_pred))
             f.create_dataset('snrs_true', data=to_numpy(snrs_true))
@@ -635,10 +656,16 @@ class Trainer_Spread(nn.Module):
                 psfs_noisy,
                 psfs_den_true,
                 psfs_den_pred,
+
+                psfs_rec_clean,
+                psfs_rec_true,
+                psfs_rec_pred,
+
                 coefs_true,
                 coefs_clean_pred,
                 coefs_den_true,
                 coefs_den_pred,
+
                 timesteps_true,
                 timesteps_pred
             )
@@ -659,10 +686,16 @@ class Trainer_Spread(nn.Module):
             psfs_noisy = f['psfs_noisy'][:]
             psfs_den_true = f['psfs_den_true'][:]
             psfs_den_pred = f['psfs_den_pred'][:]
+
+            psfs_rec_clean = f['psfs_rec_clean'][:]
+            psfs_rec_true = f['psfs_rec_true'][:]
+            psfs_rec_pred = f['psfs_rec_pred'][:]
+
             coefs_true = f['coefs_true'][:]
             coefs_clean_pred = f['coefs_clean_pred'][:]
             coefs_den_true = f['coefs_den_true'][:]
             coefs_den_pred = f['coefs_den_pred'][:]
+
             timesteps_true = f['timesteps_true'][:]
             timesteps_pred = f['timesteps_pred'][:]
             snrs_true = f['snrs_true'][:]
@@ -698,6 +731,19 @@ class Trainer_Spread(nn.Module):
                 'array_denoised_pred' : {
                     'array' : psfs_den_pred,
                     'notation' : r'$\hat{x}_0^{(\hat{t})}$'
+                },
+
+                'array_recons_clean' : {
+                    'array' : psfs_rec_clean,
+                    'notation' : r'$\tilde{x}_0$'
+                },
+                'array_recons_true' : {
+                    'array' : psfs_rec_true,
+                    'notation' : r'$\tilde{x}_0^{(t)}$'
+                },
+                'array_recons_pred' : {
+                    'array' : psfs_rec_pred,
+                    'notation' : r'$\tilde{x}_0^{(\hat{t})}$'
                 },
             },
             'coefs': {
