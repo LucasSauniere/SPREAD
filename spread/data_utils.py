@@ -304,7 +304,8 @@ class PSF_Reader:
         clean_psfs_dataset, weights_dataset = self.get_psfs_weights()
 
         # Ensure PSFs are 32x32 and shaped (N, 1, 32, 32)
-        clean_psfs_dataset = clean_psfs_dataset.reshape((-1, 1, 32, 32))
+        clean_psf_size = self.psf_size if not self.oversampled else self.PSF_wo_aberration[:, :].shape[0]
+        clean_psfs_dataset = clean_psfs_dataset.reshape((-1, 1, clean_psf_size, clean_psf_size))
         weights_dataset = weights_dataset[:, 1:]  # Remove the 0 value for all piston from weights
 
         # Normalize PSFs and weights
