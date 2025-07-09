@@ -59,7 +59,7 @@ for source in sources_array:
                 "optimizer": classifier_optimizer,
                 "scheduler": classifier_scheduler,
                 "criterion": classifier_criterion,
-                "num_epochs": 3,
+                "num_epochs": 100,
                 "enable_early_stopping": True,  # Enable early stopping
                 "early_stopping_patience": 20,
                 "early_stopping_delta": 2e-5,
