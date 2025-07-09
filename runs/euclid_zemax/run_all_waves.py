@@ -18,12 +18,12 @@ sources_array = np.array( [
 ])* 1e-6
 
 
-for oversampled in [False, True]:
-    for source in sources_array:
+for source in sources_array:
+    # for oversampled in [False, True]:
+    for oversampled in [True]:
         # Load in the data using the PSF_Reader class. This class will load in the data, and split it into training and testing sets.
 
-        source = str(int(sources_array[0]*1e6))  # Convert to microns
-        print(source)
+        source = str(int(source*1e9))  # Convert to microns
 
         psf_reader = spread.PSF_Reader(
             optics_name="NewtonianTelescope", optics_version="2",
@@ -59,7 +59,7 @@ for oversampled in [False, True]:
                 "optimizer": classifier_optimizer,
                 "scheduler": classifier_scheduler,
                 "criterion": classifier_criterion,
-                "num_epochs": 50,
+                "num_epochs": 3,
                 "enable_early_stopping": True,  # Enable early stopping
                 "early_stopping_patience": 20,
                 "early_stopping_delta": 2e-5,
