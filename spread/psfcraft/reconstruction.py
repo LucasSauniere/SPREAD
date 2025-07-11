@@ -4,6 +4,14 @@ import numpy as np
 
 import multiprocessing
 
+import logging
+# Set numexpr logger to warning level to suppress info messages
+logging.getLogger('numexpr').setLevel(logging.WARNING)
+import os
+# Set NumExpr max threads before importing libraries that might use it
+os.environ["NUMEXPR_MAX_THREADS"] = "32"  # Set to the number you want to use
+
+
 # class PSF_Reconstruction:
 #     """
 #     This class requires to have psfcraft module installed.

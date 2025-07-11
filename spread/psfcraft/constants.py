@@ -7,15 +7,26 @@ import matplotlib.pyplot as plt
 
 ############################## TELESCOPE AND INSTRUMENTS PARAMETERS ##############################################
 # Telescope parameters
-TELESCOPE_FOCAL_LENGTH = 24.5 # meters
-DIAMETER_PRIMARY_MIRROR = 1.2 # meters
+TELESCOPE_FOCAL_LENGTH = 24.5 * u.m # meters
+DIAMETER_PRIMARY_MIRROR_EUCLID = 1.2 * u.m # meters
+RADIUS_PRIMARY_MIRROR_EUCLID = DIAMETER_PRIMARY_MIRROR_EUCLID / 2 # meters
 # Based on the following information :
 # Secondary mirror area is 11% of primary mirror area, 
 # which means that  
 # A2 = 0.11*A1 = pi*(D1/2)^2 = 0.11*pi*(1.2/2)^2 = 0.11*0.18^2 = 0.0031 m^2
 # Thus D2 = 2*sqrt(A2/pi) = 0.398 m
-DIAMETER_SECONDARY_MIRROR = 0.398 # meters
-f_number = TELESCOPE_FOCAL_LENGTH/DIAMETER_PRIMARY_MIRROR
+# DIAMETER_SECONDARY_MIRROR = 0.398 # meters
+RADIUS_SECONDARY_MIRROR_EUCLID = 0.1975 * u.m # from article
+DIAMETER_SECONDARY_MIRROR_EUCLID = 2*RADIUS_SECONDARY_MIRROR_EUCLID # meters
+f_number = TELESCOPE_FOCAL_LENGTH/DIAMETER_PRIMARY_MIRROR_EUCLID
+SPIDER_WIDTH = 0.012 * u.m # meters
+
+############# NI-OA PARAMETERS #############
+RADIUS_PRIMARY_MIRROR_NIOA = 0.17*u.m # from article
+DIAMETER_PRIMARY_MIRROR_NIOA = 2*RADIUS_PRIMARY_MIRROR_NIOA # meters
+ratio_nioa_mirros = 155/37.5
+RADIUS_SECONDARY_MIRROR_NIOA = RADIUS_PRIMARY_MIRROR_NIOA / ratio_nioa_mirros
+DIAMETER_SECONDARY_MIRROR_NIOA = 2*RADIUS_SECONDARY_MIRROR_NIOA # meters
 
 # NISP optical parameters
 FILTER_VIS_CUTS = [540, 920] #nm
@@ -28,10 +39,10 @@ GRISM_BGS_CUTS = [926,1366] #nm, FWHM with dichroic
 GRISM_RGS_CUTS = [1206,1892] #nm
 
 # Detector parameters : 
-DETECTOR_SIZE = 2048 # pixels
+DETECTOR_SIZE = 2048 * u.pixel # pixels
 # subject to temperature on flight
-DETECTOR_PIXEL_SIZE = 17.98 # microns
-DETECTOR_PIXEL_SCALE = 0.298 # arcsec/pixel
+DETECTOR_PIXEL_SIZE = 17.98 * u.um / u.pixel # microns
+DETECTOR_PIXEL_SCALE = 0.298 * u.arcsec / u.pixel # arcsec/pixel
 
 ############################## STELLAR TYPES PARAMETERS ##############################################
 STELLAR_SPECTRAL_TYPES = ['O','B','A','F','G','K','M']

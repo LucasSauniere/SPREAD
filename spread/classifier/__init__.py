@@ -1,4 +1,4 @@
 
-from .models import LeNet5,ZerNet
+from .models import LeNet5,ZerNet, ImprovedZerNet
 # from .trainer import Trainer_Classifier
 from .trainer import Trainer_ZerNet_Eps
