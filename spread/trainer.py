@@ -121,7 +121,7 @@ class Trainer_Spread(nn.Module):
                 predicted_noise = model(noisy_images, batch_timesteps)
                 loss = criterion(predicted_noise, noise)
 
-            elif task_name == "ZerNet_0":
+            elif task_name == "ZerNet0":
                 predicted_coefficients = model(batch_image)
                 loss = criterion(predicted_coefficients, batch_target)
 
@@ -231,7 +231,7 @@ class Trainer_Spread(nn.Module):
                 predicted_noise = model(noisy_images, batch_timesteps)
                 loss = criterion(predicted_noise, noise)
 
-            elif task_name == "ZerNet_0":
+            elif task_name == "ZerNet0":
                 predicted_coefficients = model(batch_image)
                 loss = criterion(predicted_coefficients, batch_target)
 
@@ -462,7 +462,7 @@ class Trainer_Spread(nn.Module):
             ax.set_yscale("log")  # Use logarithmic scale for better visualization
             if task_name == "ZerNet_eps":
                 ax.set_title(r"$\text{ZerNet}_{\epsilon}$ Loss")
-            elif task_name == "ZerNet_0":
+            elif task_name == "ZerNet0":
                 ax.set_title(r"$\text{ZerNet}_0$ Loss")
             elif task_name == "ZerNet":
                 ax.set_title(r"$\text{ZerNet}$ Loss")
@@ -526,7 +526,7 @@ class Trainer_Spread(nn.Module):
         )
 
 
-    def predict_spread(self,data_loader,batch_t = None, sampling_method = 'ddpm',clip_denoised = False):
+    def predict_spread(self,data_loader,batch_t = None, sampling_method = 'ddpm',clip_denoised = False,psf_reader = None):
         
         gaussian_diffusion = self.task_configs["Diffusion"]["model"]
         zernet_classifier = self.task_configs["ZerNet"]["model"]
@@ -563,6 +563,7 @@ class Trainer_Spread(nn.Module):
         predicted_timesteps = torch.clamp(predicted_timesteps, 0, num_timesteps)  # Clamp to [0, num_timesteps]
         predicted_timesteps_copy = predicted_timesteps.clone()
 
+        print("\n1st processing step : Denoising PSFs")
         if sampling_method == 'ddpm':
             # Perform DDPM sampling on the entire noisy dataset
             print("True timestep sampling : ")
@@ -580,11 +581,14 @@ class Trainer_Spread(nn.Module):
         else : 
             raise ValueError('Unknown sampling method')
 
+        print("\n2nd processing step : Estimating coefficients")
+
         # Forward pass through the classifier to predict coefficients
         coefs_clean_pred = zernet_classifier(all_images).detach()
         coefs_den_true = zernet_classifier(psfs_den_true).detach()
         coefs_den_pred = zernet_classifier(psfs_den_pred).detach()
 
+        print("\n3rd processing step : Reconstructing PSFs")
         # Compute the progressive reconstructed psfs
         from spread.psfcraft import PSF_Reconstruction
         reconstruction = PSF_Reconstruction(psf_reader)
@@ -592,7 +596,6 @@ class Trainer_Spread(nn.Module):
         psfs_rec_clean, psfs_rec_true, psfs_rec_pred = reconstruction.progressive_reconstructions(
                                                                     [coefs_clean_pred, coefs_den_true, coefs_den_pred]
                                                                 )
-
         return (
             all_images,
             noisy_images,
@@ -614,7 +617,7 @@ class Trainer_Spread(nn.Module):
     
 
     def process_and_save_estimations(self,rec_path,data_loader,batch_t,snrs_true, \
-                        sampling_method = 'ddpm',return_values=False):
+                        sampling_method = 'ddpm',return_values=False,psf_reader = None):
         """
         This functions goes from original images to estimated coefficients based on all kinds of images.
         """
@@ -623,7 +626,7 @@ class Trainer_Spread(nn.Module):
             psfs_rec_clean, psfs_rec_true, psfs_rec_pred, \
                 coefs_true, coefs_clean_pred, coefs_den_true, coefs_den_pred, \
                     timesteps_true, timesteps_pred = self.predict_spread(data_loader,\
-                                                    batch_t = batch_t, sampling_method = sampling_method)
+                                                    batch_t = batch_t, sampling_method = sampling_method,psf_reader = psf_reader)
 
         from .utils import to_numpy
 
@@ -687,9 +690,14 @@ class Trainer_Spread(nn.Module):
             psfs_den_true = f['psfs_den_true'][:]
             psfs_den_pred = f['psfs_den_pred'][:]
 
-            psfs_rec_clean = f['psfs_rec_clean'][:]
-            psfs_rec_true = f['psfs_rec_true'][:]
-            psfs_rec_pred = f['psfs_rec_pred'][:]
+            try : # If not processed yet.
+                psfs_rec_clean = f['psfs_rec_clean'][:]
+                psfs_rec_true = f['psfs_rec_true'][:]
+                psfs_rec_pred = f['psfs_rec_pred'][:]
+            except KeyError:
+                psfs_rec_clean = None
+                psfs_rec_true = None
+                psfs_rec_pred = None
 
             coefs_true = f['coefs_true'][:]
             coefs_clean_pred = f['coefs_clean_pred'][:]
@@ -781,7 +789,7 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
     """
 
     if task_names is None:
-        task_names = ["StepNet", "ZerNet_0", "ZerNet", "ZerNet_eps", "Diffusion"]  # Default tasks if none specified
+        task_names = ["StepNet", "ZerNet0", "ZerNet", "ZerNet_eps", "Diffusion"]  # Default tasks if none specified
 
     img_size = psf_reader.psf_size
     num_timesteps = 1000
@@ -819,10 +827,10 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
             }
 
 
-    if "ZerNet" in task_names or "ZerNet_eps" in task_names or "ZerNet_0" in task_names:
+    if "ZerNet" in task_names or "ZerNet_eps" in task_names or "ZerNet0" in task_names:
         from spread.classifier import ZerNet
 
-    if "ZerNet_0" in task_names:
+    if "ZerNet0" in task_names:
         classifier_0 = ZerNet(num_classes=psf_reader.N_orders).to(device)
 
         classifier_optimizer_0 = torch.optim.Adam(classifier_0.parameters(), lr=1e-3)
@@ -831,7 +839,7 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
         from spread.pytorch_utils import RMSELoss
         criterion_0 = RMSELoss()
 
-        task_configs["ZerNet_0"] = {"model": classifier_0} if load_models_only else { # Conditional config
+        task_configs["ZerNet0"] = {"model": classifier_0} if load_models_only else { # Conditional config
             "model": classifier_0,
             "optimizer": classifier_optimizer_0, # Include optimizer if not load_models_only
             "scheduler": classifier_scheduler_0,

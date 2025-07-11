@@ -409,8 +409,12 @@ class PSF_Reader:
         attribute_sym = "FullSym" if full_absolution_even else ("PartSym" if use_absolution else "NoSym")
         if full_absolution_even and not use_absolution:
             raise ValueError("full_absolute_even cannot be True with use_absolution False.")
-        if modelname == 'ZerNet':
-            modelname += attribute_sym 
+        if 'ZerNet' in modelname :
+            modelname += '_' + attribute_sym
+            
+        # Change the model name to include the resolution of the PSF.
+        modelname += f"_Res{self.psf_size}" if not self.oversampled else f"_Res{self.PSF_wo_aberration.shape[0]}"
+
         # Move from data location to saved models
         final_model_save = self.filepath.replace('PSFCraft','PSFZerNet')
         final_model_save = final_model_save.replace('hdf5','pth')
