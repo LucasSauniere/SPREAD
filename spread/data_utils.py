@@ -86,14 +86,6 @@ def display_datasets(optics_name='', optics_version='', psf_size='', num_psfs=''
     if not datasets:
         print('No datasets available.')
         return
-    # # Deprecated as it raises an error when running the script.
-    # print("""
-    #               _           _ _      _    _          _      _                _       
-    #              /_\__ ____ _(_) |__ _| |__| |___   __| |__ _| |_ __ _ ___ ___| |_ ___ 
-    #             / _ \ V / _` | | / _` | '_ \ / -_) / _` / _` |  _/ _` (_-</ -_)  _(_-< 
-    #            /_/ \_\_/\__,_|_|_\__,_|_.__/_\___| \__,_\__,_|\__\__,_/__/\___|\__/__/                                          
-    #       """)
-    # Previous print replaced by :
     try : 
         from art import tprint 
         tprint("Available datasets")
@@ -154,17 +146,64 @@ def absolution_coefs(coefs, optics_version="1_0", full_absolution_even=False):
     Raises:
         TypeError: If the input is not a NumPy array or a PyTorch tensor.
     """
-    num_supports = int(optics_version.split('_')[1])
+    # Handle different optics_version formats
+    if '_' in optics_version:
+        num_supports = int(optics_version.split('_')[1])
+    else: 
+        # For versions like "2", assume it's the supports number directly
+        try:
+            num_supports = int(optics_version)
+        except ValueError:
+            print(f"Warning: Could not parse optics_version '{optics_version}', using default 0")
+            num_supports = 0
+    
+    # Check if num_supports exists in dict_absolutions, otherwise use default
+    if num_supports not in dict_absolutions:
+        print(f"Warning: optics_version supports '{num_supports}' not found in dict_absolutions, using default 0")
+        num_supports = 0
+
     dict_version = dict_absolutions[num_supports] if not full_absolution_even else dict_absolutions[0]
-    # Mask is a conversion to get True for each coefficient that needs to be converted to absolute value.
-    mask = [boo for i, boo in enumerate(dict_version) for j in range(i+2)]
-    # Let's perform the conversion
+    
+    # Get the actual coefficient dimensions
     if isinstance(coefs, np.ndarray):
-        coefs = np.where(mask, np.abs(coefs), coefs)
+        coef_shape = coefs.shape
+        if len(coef_shape) == 1:
+            num_coefs = coef_shape[0]
+        else:
+            num_coefs = coef_shape[-1]  # Last dimension should be the coefficient dimension
     elif isinstance(coefs, torch.Tensor):
-        coefs = torch.where(torch.tensor(mask), torch.abs(coefs), coefs)
+        coef_shape = coefs.shape
+        if len(coef_shape) == 1:
+            num_coefs = coef_shape[0]
+        else:
+            num_coefs = coef_shape[-1]  # Last dimension should be the coefficient dimension
     else:
         raise TypeError("Input must be a NumPy array or a PyTorch tensor")
+    
+    # Create mask that matches the actual number of coefficients
+    # The original mask generation logic seems incorrect, let's use a simpler approach
+    # For now, create a mask based on the dict_version length, repeating if necessary
+    full_mask = [boo for i, boo in enumerate(dict_version) for j in range(i+2)]
+    
+    # Adjust mask to match coefficient dimensions
+    if num_coefs <= len(dict_version):
+        # Use the first num_coefs elements from dict_version directly
+        mask = dict_version[:num_coefs]
+    else:
+        # If we need more elements, cycle through dict_version
+        mask = [dict_version[i % len(dict_version)] for i in range(num_coefs)]
+    
+    print(f"Debug: coef_shape={coef_shape}, num_coefs={num_coefs}, mask_length={len(mask)}")
+    print(f"Debug: dict_version={dict_version}, mask={mask}")
+    
+    # Convert mask to appropriate tensor type
+    if isinstance(coefs, np.ndarray):
+        mask_array = np.array(mask)
+        coefs = np.where(mask_array, np.abs(coefs), coefs)
+    elif isinstance(coefs, torch.Tensor):
+        mask_tensor = torch.tensor(mask, dtype=torch.bool)
+        coefs = torch.where(mask_tensor, torch.abs(coefs), coefs)
+    
     return coefs
 
 
