@@ -146,64 +146,17 @@ def absolution_coefs(coefs, optics_version="1_0", full_absolution_even=False):
     Raises:
         TypeError: If the input is not a NumPy array or a PyTorch tensor.
     """
-    # Handle different optics_version formats
-    if '_' in optics_version:
-        num_supports = int(optics_version.split('_')[1])
-    else: 
-        # For versions like "2", assume it's the supports number directly
-        try:
-            num_supports = int(optics_version)
-        except ValueError:
-            print(f"Warning: Could not parse optics_version '{optics_version}', using default 0")
-            num_supports = 0
-    
-    # Check if num_supports exists in dict_absolutions, otherwise use default
-    if num_supports not in dict_absolutions:
-        print(f"Warning: optics_version supports '{num_supports}' not found in dict_absolutions, using default 0")
-        num_supports = 0
-
+    num_supports = int(optics_version.split('_')[1])
     dict_version = dict_absolutions[num_supports] if not full_absolution_even else dict_absolutions[0]
-    
-    # Get the actual coefficient dimensions
+    # Mask is a conversion to get True for each coefficient that needs to be converted to absolute value.
+    mask = [boo for i, boo in enumerate(dict_version) for j in range(i+2)]
+    # Let's perform the conversion
     if isinstance(coefs, np.ndarray):
-        coef_shape = coefs.shape
-        if len(coef_shape) == 1:
-            num_coefs = coef_shape[0]
-        else:
-            num_coefs = coef_shape[-1]  # Last dimension should be the coefficient dimension
+        coefs = np.where(mask, np.abs(coefs), coefs)
     elif isinstance(coefs, torch.Tensor):
-        coef_shape = coefs.shape
-        if len(coef_shape) == 1:
-            num_coefs = coef_shape[0]
-        else:
-            num_coefs = coef_shape[-1]  # Last dimension should be the coefficient dimension
+        coefs = torch.where(torch.tensor(mask), torch.abs(coefs), coefs)
     else:
         raise TypeError("Input must be a NumPy array or a PyTorch tensor")
-    
-    # Create mask that matches the actual number of coefficients
-    # The original mask generation logic seems incorrect, let's use a simpler approach
-    # For now, create a mask based on the dict_version length, repeating if necessary
-    full_mask = [boo for i, boo in enumerate(dict_version) for j in range(i+2)]
-    
-    # Adjust mask to match coefficient dimensions
-    if num_coefs <= len(dict_version):
-        # Use the first num_coefs elements from dict_version directly
-        mask = dict_version[:num_coefs]
-    else:
-        # If we need more elements, cycle through dict_version
-        mask = [dict_version[i % len(dict_version)] for i in range(num_coefs)]
-    
-    print(f"Debug: coef_shape={coef_shape}, num_coefs={num_coefs}, mask_length={len(mask)}")
-    print(f"Debug: dict_version={dict_version}, mask={mask}")
-    
-    # Convert mask to appropriate tensor type
-    if isinstance(coefs, np.ndarray):
-        mask_array = np.array(mask)
-        coefs = np.where(mask_array, np.abs(coefs), coefs)
-    elif isinstance(coefs, torch.Tensor):
-        mask_tensor = torch.tensor(mask, dtype=torch.bool)
-        coefs = torch.where(mask_tensor, torch.abs(coefs), coefs)
-    
     return coefs
 
 
@@ -300,7 +253,7 @@ class PSF_Reader:
             if self.chromatism == 'poly':
                 self.sampling_wl = metadata_group['sampling_wl'][()]
             else:
-                self.source = metadata_group['wavelength'][()]
+                self.source = round(metadata_group['wavelength'][()],9) # # Round the wavelength to 9 decimal places (nm)
 
     def get_psfs_weights(self):
         """
@@ -383,7 +336,7 @@ class PSF_Reader:
 
         return TensorDataset(clean_psfs_tensor, weights_tensor)
 
-    def get_dataloaders(self, batch_size=32, proportions=[0.8, 0.2, 0], noise_level=None, shuffle=True):
+    def get_dataloaders(self, batch_size=32, proportions=[0.8, 0.2, 0], noise_level=None, shuffle=True, generator=None):
         """
         Returns DataLoader objects for training, testing, and optionally validation datasets.
 
@@ -393,6 +346,7 @@ class PSF_Reader:
                     only train and test DataLoaders will be returned.
         - noise_level: Adds noise to the PSF images if provided.
         - shuffle: Whether to shuffle the training data in the DataLoader.
+        - generator: PyTorch Generator for reproducible random splits. If None, uses default random state.
 
         Returns:
         - train_loader: DataLoader for the training set.
@@ -425,7 +379,7 @@ class PSF_Reader:
         # Random split into datasets
         if val_size > 0:  # If validation dataset is needed
             train_dataset, test_dataset, val_dataset = random_split(
-                full_dataset, [train_size, test_size, val_size]
+                full_dataset, [train_size, test_size, val_size], generator=generator
             )
             # Create DataLoaders
             train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=shuffle)
@@ -434,7 +388,7 @@ class PSF_Reader:
 
             return train_loader, test_loader, val_loader
         else:  # Only train and test datasets
-            train_dataset, test_dataset = random_split(full_dataset, [train_size, test_size])
+            train_dataset, test_dataset = random_split(full_dataset, [train_size, test_size], generator=generator)
             # Create DataLoaders
             train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=shuffle)
             test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)

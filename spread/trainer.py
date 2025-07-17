@@ -499,7 +499,7 @@ class Trainer_Spread(nn.Module):
             - all_true_coefficients: True classification coefficients
             - all_pred_coefficients: Predicted coefficients
         """
-        model_class = self.task_configs["ZerNet"]["model"]
+        model_class = self.task_configs["ZerNet0"]["model"]
         model_class.eval()
 
         # Concatenate all data from the data loader into tensors
@@ -520,9 +520,9 @@ class Trainer_Spread(nn.Module):
         predicted_coefficients = model_class(all_images)
 
         return (
-            all_images,           # Original images
-            all_coefficients,     # True classification coefficients
-            predicted_coefficients,  # Predicted coefficients
+            all_images,          # Original images
+            all_coefficients,    # True classification coefficients
+            predicted_coefficients, # Predicted coefficients
         )
 
 
@@ -791,7 +791,7 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
     if task_names is None:
         task_names = ["StepNet", "ZerNet0", "ZerNet", "ZerNet_eps", "Diffusion"]  # Default tasks if none specified
 
-    img_size = psf_reader.psf_size
+    img_size = psf_reader.psf_size if not psf_reader.oversampled else psf_reader.PSF_wo_aberration.shape[0]
     num_timesteps = 1000
 
     task_configs = {}
@@ -833,11 +833,14 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
     if "ZerNet0" in task_names:
         classifier_0 = ZerNet(num_classes=psf_reader.N_orders).to(device)
 
-        classifier_optimizer_0 = torch.optim.Adam(classifier_0.parameters(), lr=1e-3)
+        lr_dict = {True: 1e-4, False: 1e-3}
+        classifier_optimizer_0 = torch.optim.Adam(classifier_0.parameters(), lr=lr_dict[psf_reader.oversampled])
         classifier_scheduler_0 = torch.optim.lr_scheduler.ReduceLROnPlateau(classifier_optimizer_0, mode='min', factor=0.5, patience=5, )   
         # criterion_0 = torch.nn.MSELoss()
         from spread.pytorch_utils import RMSELoss
-        criterion_0 = RMSELoss()
+        # criterion_0 = RMSELoss()
+        import torch.nn as nn
+        criterion_0 = nn.MSELoss()
 
         task_configs["ZerNet0"] = {"model": classifier_0} if load_models_only else { # Conditional config
             "model": classifier_0,
@@ -897,6 +900,26 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
             "num_epochs": 200,
             "enable_early_stopping": True,
             "early_stopping_patience": 30,
+            "early_stopping_delta": 2e-5,
+        }
+
+    if "ZerNet0" in task_names :
+        classifier = ZerNet(num_classes=psf_reader.N_orders,img_size = img_size).to(device)
+
+        classifier_optimizer = torch.optim.Adam(classifier.parameters(), lr=1e-4)
+        classifier_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(classifier_optimizer, mode='min', factor=0.5, patience=5, )   
+        from spread.pytorch_utils import RMSELoss
+        criterion = torch.nn.MSELoss()
+        # criterion = RMSELoss()
+
+        task_configs["ZerNet0"] = {"model": classifier} if load_models_only else { # Conditional config
+            "model": classifier,
+            "optimizer": classifier_optimizer, # Include optimizer if not load_models_only
+            "scheduler": classifier_scheduler,
+            "criterion": criterion,
+            "num_epochs": 200, # ... and other training parameters
+            "enable_early_stopping": True,
+            "early_stopping_patience": 20,
             "early_stopping_delta": 2e-5,
         }
 
