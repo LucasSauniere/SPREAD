@@ -15,3 +15,17 @@ class RMSELoss(nn.Module):
         
     def forward(self,yhat,y):
         return torch.sqrt(self.mse(yhat,y))
+
+
+def set_deterministic(seed=42):
+    import torch, random, numpy as np
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    np.random.seed(seed)
+    random.seed(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+def init_weights(m):
+    if isinstance(m, nn.Conv2d) or isinstance(m, nn.Linear):
+        nn.init.kaiming_normal_(m.weight, nonlinearity='relu')

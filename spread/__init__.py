@@ -5,6 +5,8 @@ from .denoiser.diffusion import GaussianDiffusion
 
 from .trainer import Trainer_Spread,get_default_task_configs
 
+from .pytorch_utils import set_deterministic
+
 import matplotlib.pyplot as plt
 # Set default font size
 plt.rcParams['font.size'] = 20

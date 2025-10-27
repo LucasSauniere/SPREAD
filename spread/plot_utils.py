@@ -367,7 +367,7 @@ def plot_error_vs_snr(dict_data, data_type="psfs", error_mode="rmse",index_max=N
     plt.show()
 
 
-def display_predictions_single(labels,predicted_coeffs, err_type='rmse'):
+def display_predictions_single(labels,predicted_coeffs, err_type='rmse',savename=None):
     
     import matplotlib.gridspec as gridspec 
     from matplotlib.colorbar import Colorbar
@@ -474,7 +474,8 @@ def display_predictions_single(labels,predicted_coeffs, err_type='rmse'):
     plot_std_mean_hist(ax1h,bin_width=bin_width)
 
     plt.subplots_adjust(wspace=0.2,hspace=0.4)
-    # plt.savefig(savename+'.png',dpi=300, transparent=transparent)) if savename!= None else None
+    if savename != None:
+        plt.savefig(savename,dpi=300, transparent=True)
 
     plt.show()
 

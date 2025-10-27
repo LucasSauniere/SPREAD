@@ -2,6 +2,7 @@
 import torch
 import torch.nn as nn
 from tqdm.auto import tqdm
+import numpy as np 
 
 class GaussianDiffusion(nn.Module):
     def __init__(self, 

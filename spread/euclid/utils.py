@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np 
 
-path_zemax_psfs = "/mnt/cppm_fs_dispers/data/zemax/"
+path_zemax_psfs = "/mnt/cppm_fs_dispers/data/zemax_psfs/"
 all_zemax_data = lambda : os.listdir(path_zemax_psfs)
 
 def get_dataframe():
@@ -78,11 +78,13 @@ def get_zemax_path(wavelength):
     Returns:
     list: A list of Zemax PSF files for the specified wavelength.
     """
-    path_zemax_psfs = "/mnt/cppm_fs_dispers/data/zemax/"
     list_files = os.listdir(path_zemax_psfs)
     
     # Filter files based on the specified wavelength
-    zemax_file = [f for f in list_files if str(wavelength) in f][0]
+    try:
+        zemax_file = [f for f in list_files if str(wavelength) in f][0]
+    except IndexError:
+        raise FileNotFoundError(f"No Zemax PSF file found for wavelength {wavelength} nm")
 
     zemax_path = os.path.join(path_zemax_psfs, zemax_file)
     

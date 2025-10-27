@@ -238,8 +238,8 @@ class ZerNet(nn.Module):
         
         self.cvs = nn.Sequential(
             nn.Conv2d(in_channels=1, out_channels=32, kernel_size=3),
-            nn.BatchNorm2d(32),
-            nn.ReLU(),
+            # nn.BatchNorm2d(32),
+            # nn.ReLU(),
             nn.Conv2d(in_channels=32, out_channels=32, kernel_size=3),
             nn.MaxPool2d(kernel_size=2, stride=2),
             nn.Conv2d(in_channels=32, out_channels=64, kernel_size=3),
@@ -409,6 +409,54 @@ class ImprovedZerNet(nn.Module):
         
         return x
 
+
+class ZerNetMini(nn.Module):
+    """
+    Minimal, physics-aware CNN for 16x16 PSFs → Zernike coefficients [-1, 1].
+    """
+    def __init__(self, num_classes, img_size=16):
+        super().__init__()
+        self.img_size = img_size
+
+        # --- Feature extractor ---
+        self.encoder = nn.Sequential(
+            # Conv1: preserve spatial size
+            nn.Conv2d(1, 16, kernel_size=3, padding=1, bias=False),
+            nn.GroupNorm(4, 16),
+            nn.ReLU(inplace=True),
+            
+            # Conv2: preserve size, mild regularization
+            nn.Conv2d(16, 32, kernel_size=3, padding=1, bias=False),
+            nn.GroupNorm(8, 32),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(2),  # 16 → 8
+            
+            # Conv3: extract more compact spatial info
+            nn.Conv2d(32, 64, kernel_size=3, padding=1, bias=False),
+            nn.GroupNorm(16, 64),
+            nn.ReLU(inplace=True),
+            nn.MaxPool2d(2)  # 8 → 4
+        )
+
+        # --- Compute flattened feature size dynamically ---
+        with torch.no_grad():
+            x = torch.zeros(1, 1, img_size, img_size)
+            fsize = self.encoder(x).numel()
+
+        # --- Lightweight regressor ---
+        self.decoder = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(fsize, 128),
+            nn.ReLU(inplace=True),
+            nn.Dropout(0.1),
+            nn.Linear(128, num_classes),
+            nn.Hardtanh(min_val=-1.1, max_val=1.1)
+        )
+
+    def forward(self, x):
+        x = self.encoder(x)
+        x = self.decoder(x)
+        return x
 
 # def zernet_enhanced(img_size, N_orders, final_activation='tanh', dropout_rate=0.25):
 #     """

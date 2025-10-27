@@ -14,7 +14,108 @@ global_path = os.environ.get('GLOBAL_PATH')
 get_path_data = lambda optics_name,optics_version : os.path.join(global_path,"PSFCraft",str(optics_name),'v'+str(optics_version))
 get_path_model = lambda optics_name,optics_version : os.path.join(global_path,"PSFZerNet",str(optics_name),'v'+str(optics_version))
 
-def list_datasets(optics_name='', optics_version='', psf_size='', num_psfs='', N_orders='', chromatism='', base_path=os.path.join(global_path,"PSFCraft")):
+# def list_datasets(optics_name='', optics_version='', psf_size='', num_psfs='', N_orders='', chromatism='', base_path=os.path.join(global_path,"PSFCraft")):
+#     """
+#     List all the datasets that match the given parameters. If no parameters are given, all datasets are listed.
+    
+#     Parameters:
+#     - optics_name (str): Name of the optics, e.g., 'NewtonianTelescope'
+#     - optics_version (str): Version of the dataset, e.g., 'v1_3'
+#     - psf_size (str): PSF size parameter, e.g., 'N32'
+#     - num_psfs (str): Number of PSFs, e.g., 'P1e5'
+#     - N_orders (str): N Orders, e.g., 'J28'
+#     - chromatism (str): Chromatism, e.g., 'ChM_W1000nm'
+#     - base_path (str): The base path where the datasets are stored.
+    
+#     Returns:
+#     - List of datasets that match the criteria.
+#     """
+    
+#     # Store input parameters with their corresponding prefix
+#     parameters = {
+#         'optics_name': optics_name,
+#         'optics_version': f'_v{optics_version}',
+#         'psf_size': f'_N{psf_size}',
+#         'num_psfs': f'_P{num_psfs}',
+#         'N_orders': f'_J{N_orders}',
+#         'chromatism': f'_ChM_W{chromatism}',
+#     }
+    
+#     # Helper function to check if a file matches the criteria
+#     def is_match(filename):
+#         for key, value in parameters.items():
+#             if value and value not in filename:
+#                 return False
+#         return True
+
+#     # Collect all matching filenames
+#     matching_files = []
+#     for root, _, files in os.walk(base_path):
+#         for file in files:
+#             if file.endswith('.hdf5') and is_match(file):
+#                 matching_files.append(os.path.join(root, file))
+
+#     # Provide user feedback if no files are found
+#     if not matching_files:
+#         print('No matching datasets found with the given parameters.')
+#         return []
+    
+#     return matching_files
+
+import os ; import re ; from collections import defaultdict
+
+# def display_datasets(optics_name='', optics_version='', psf_size='', num_psfs='', N_orders='', chromatism='', base_path=os.path.join(global_path, "PSFCraft")):
+#     """
+#     Display the datasets in a nicely formatted way.
+    
+#     Parameters:
+#     - optics_name (str): Name of the optics, e.g., 'NewtonianTelescope'
+#     - optics_version (str): Version of the dataset, e.g., 'v1_3'
+#     - psf_size (str): PSF size parameter, e.g., 'N32'
+#     - num_psfs (str): Number of PSFs, e.g., 'P1e5'
+#     - N_orders (str): N Orders, e.g., 'J28'
+#     - chromatism (str): Chromatism, e.g., 'ChM_W1000nm'
+#     - base_path (str): The base path where the datasets are stored.
+    
+#     Returns:
+#     - None
+#     """
+    
+#     datasets = list_datasets(optics_name, optics_version, psf_size, num_psfs, N_orders, chromatism, base_path)
+    
+#     if not datasets:
+#         print('No datasets available.')
+#         return
+#     try : 
+#         from art import tprint 
+#         tprint("Available datasets")
+#     except :
+#         print("Available datasets")
+#     print(f"{'Optics Name':<20} | {'Version':<8} | {'PSF Size':<8} | {'Num PSFs':<8} | {'N Orders':<8} | {'Chromatism':<15}")
+#     print('-' * 100)
+    
+#     pattern = re.compile(r'(?P<optics_name>.+?)_v(?P<version>.+?)_N(?P<psf_size>.+?)_P(?P<num_psfs>.+?)_J(?P<N_orders>.+?)_ChM_W(?P<chromatism>.+?)\.hdf5')
+    
+#     grouped_datasets = defaultdict(list)
+    
+#     for dataset in datasets:
+#         filename = os.path.basename(dataset)
+#         match = pattern.match(filename)
+#         if match:
+#             key = (match.group('optics_name'), match.group('version'), match.group('psf_size'), match.group('num_psfs'), match.group('N_orders'))
+#             wavelength = match.group('chromatism').replace('nm', '')
+#             grouped_datasets[key].append(int(wavelength))
+    
+#     sorted_keys = sorted(grouped_datasets.keys())
+    
+#     for key in sorted_keys:
+#         optics_name, version, psf_size, num_psfs, N_orders = key
+#         wavelengths = sorted(grouped_datasets[key])
+#         wavelengths_str = ', '.join(map(str, wavelengths))
+#         print(f"{optics_name:<20} | {version:<8} | {psf_size:<8} | {num_psfs:<8} | {N_orders:<8} | {wavelengths_str:<15}")
+#     print('-' * 100)
+
+def list_datasets(optics_name='', optics_version='', psf_size='', num_psfs='', N_orders='', chromatism='', filter_param='', base_path=os.path.join(global_path,"PSFCraft")):
     """
     List all the datasets that match the given parameters. If no parameters are given, all datasets are listed.
     
@@ -24,7 +125,8 @@ def list_datasets(optics_name='', optics_version='', psf_size='', num_psfs='', N
     - psf_size (str): PSF size parameter, e.g., 'N32'
     - num_psfs (str): Number of PSFs, e.g., 'P1e5'
     - N_orders (str): N Orders, e.g., 'J28'
-    - chromatism (str): Chromatism, e.g., 'ChM_W1000nm'
+    - chromatism (str): Type of chromatism: 'poly'/'P' for polychromatic, 'mono'/'M' for monochromatic
+    - filter_param (str): Filter parameter for polychromatic, e.g., 'PhotY'
     - base_path (str): The base path where the datasets are stored.
     
     Returns:
@@ -34,18 +136,48 @@ def list_datasets(optics_name='', optics_version='', psf_size='', num_psfs='', N
     # Store input parameters with their corresponding prefix
     parameters = {
         'optics_name': optics_name,
-        'optics_version': f'_v{optics_version}',
-        'psf_size': f'_N{psf_size}',
-        'num_psfs': f'_P{num_psfs}',
-        'N_orders': f'_J{N_orders}',
-        'chromatism': f'_ChM_W{chromatism}',
+        'optics_version': f'_v{optics_version}' if optics_version else '',
+        'psf_size': f'_N{psf_size}' if psf_size else '',
+        'num_psfs': f'_P{num_psfs}' if num_psfs else '',
+        'N_orders': f'_J{N_orders}' if N_orders else '',
     }
+    
+    # Handle chromatism type filtering
+    def matches_chromatism_type(filename, chromatism_filter):
+        if not chromatism_filter:
+            return True  # No filter, match all
+        
+        # Normalize input to handle both short and long forms
+        chromatism_lower = chromatism_filter.lower()
+        if chromatism_lower in ['poly', 'polychromatic', 'p']:
+            return '_ChP_' in filename
+        elif chromatism_lower in ['mono', 'monochromatic', 'm']:
+            return '_ChM_' in filename
+        else:
+            # Fallback: treat as literal string match for backwards compatibility
+            return chromatism_filter in filename
+    
+    # Handle filter parameter (for polychromatic files)
+    def matches_filter(filename, filter_filter):
+        if not filter_filter:
+            return True  # No filter, match all
+        return filter_filter in filename
     
     # Helper function to check if a file matches the criteria
     def is_match(filename):
+        # Check standard parameters
         for key, value in parameters.items():
             if value and value not in filename:
                 return False
+        
+        # Check chromatism type
+        if not matches_chromatism_type(filename, chromatism):
+            return False
+            
+        # Check filter parameter
+        if not matches_filter(filename, filter_param):
+            return False
+            
         return True
 
     # Collect all matching filenames
@@ -62,9 +194,8 @@ def list_datasets(optics_name='', optics_version='', psf_size='', num_psfs='', N
     
     return matching_files
 
-import os ; import re ; from collections import defaultdict
 
-def display_datasets(optics_name='', optics_version='', psf_size='', num_psfs='', N_orders='', chromatism='', base_path=os.path.join(global_path, "PSFCraft")):
+def display_datasets(optics_name='', optics_version='', psf_size='', num_psfs='', N_orders='', chromatism='', filter_param='', base_path=os.path.join(global_path, "PSFCraft")):
     """
     Display the datasets in a nicely formatted way.
     
@@ -74,46 +205,104 @@ def display_datasets(optics_name='', optics_version='', psf_size='', num_psfs=''
     - psf_size (str): PSF size parameter, e.g., 'N32'
     - num_psfs (str): Number of PSFs, e.g., 'P1e5'
     - N_orders (str): N Orders, e.g., 'J28'
-    - chromatism (str): Chromatism, e.g., 'ChM_W1000nm'
+    - chromatism (str): Type of chromatism: 'poly'/'P' for polychromatic, 'mono'/'M' for monochromatic
+    - filter_param (str): Filter parameter, e.g., 'Phot5' or '5'
     - base_path (str): The base path where the datasets are stored.
     
     Returns:
     - None
     """
     
-    datasets = list_datasets(optics_name, optics_version, psf_size, num_psfs, N_orders, chromatism, base_path)
+    datasets = list_datasets(optics_name, optics_version, psf_size, num_psfs, N_orders, chromatism, filter_param, base_path)
     
     if not datasets:
         print('No datasets available.')
         return
-    try : 
+        
+    try: 
         from art import tprint 
         tprint("Available datasets")
-    except :
+    except:
         print("Available datasets")
-    print(f"{'Optics Name':<20} | {'Version':<8} | {'PSF Size':<8} | {'Num PSFs':<8} | {'N Orders':<8} | {'Chromatism':<15}")
-    print('-' * 100)
     
-    pattern = re.compile(r'(?P<optics_name>.+?)_v(?P<version>.+?)_N(?P<psf_size>.+?)_P(?P<num_psfs>.+?)_J(?P<N_orders>.+?)_ChM_W(?P<chromatism>.+?)\.hdf5')
+    print(f"{'Optics Name':<18} | {'Version':<8} | {'PSF Size':<8} | {'Num PSFs':<8} | {'N Orders':<8} | {'Type':<4} | {'Filter':<6} | {'Sampling':<8} | {'Temperatures':<20} | {'Wavelengths':<15}")
+    print('-' * 140)
     
-    grouped_datasets = defaultdict(list)
+    # Updated patterns to handle both ChM and ChP
+    mono_pattern = re.compile(r'(?P<optics_name>.+?)_v(?P<version>.+?)_N(?P<psf_size>.+?)_P(?P<num_psfs>.+?)_J(?P<N_orders>.+?)_ChM_W(?P<wavelength>.+?)nm\.hdf5')
+    poly_pattern = re.compile(r'(?P<optics_name>.+?)_v(?P<version>.+?)_N(?P<psf_size>.+?)_P(?P<num_psfs>.+?)_J(?P<N_orders>.+?)_ChP_Phot(?P<filter>.+?)_Dw(?P<sampling>.+?)_BB(?P<temperature>.+?)K\.hdf5')
+    
+    all_rows = []
     
     for dataset in datasets:
         filename = os.path.basename(dataset)
-        match = pattern.match(filename)
-        if match:
-            key = (match.group('optics_name'), match.group('version'), match.group('psf_size'), match.group('num_psfs'), match.group('N_orders'))
-            wavelength = match.group('chromatism').replace('nm', '')
-            grouped_datasets[key].append(int(wavelength))
+        
+        # Try monochromatic pattern first
+        mono_match = mono_pattern.match(filename)
+        if mono_match:
+            row = {
+                'optics_name': mono_match.group('optics_name'),
+                'version': mono_match.group('version'),
+                'psf_size': mono_match.group('psf_size'),
+                'num_psfs': mono_match.group('num_psfs'),
+                'N_orders': mono_match.group('N_orders'),
+                'type': 'M',
+                'filter': 'N/A',
+                'sampling': 'N/A',
+                'temperature': 'N/A',
+                'wavelength': mono_match.group('wavelength')
+            }
+            all_rows.append(row)
+            continue
+            
+        # Try polychromatic pattern
+        poly_match = poly_pattern.match(filename)
+        if poly_match:
+            row = {
+                'optics_name': poly_match.group('optics_name'),
+                'version': poly_match.group('version'),
+                'psf_size': poly_match.group('psf_size'),
+                'num_psfs': poly_match.group('num_psfs'),
+                'N_orders': poly_match.group('N_orders'),
+                'type': 'P',
+                'filter': poly_match.group('filter'),
+                'sampling': poly_match.group('sampling'),
+                'temperature': poly_match.group('temperature'),
+                'wavelength': 'N/A'
+            }
+            all_rows.append(row)
     
-    sorted_keys = sorted(grouped_datasets.keys())
+    # Group monochromatic datasets by all parameters except wavelength
+    mono_groups = defaultdict(list)
+    # Group polychromatic datasets by all parameters except temperature
+    poly_groups = defaultdict(list)
     
-    for key in sorted_keys:
-        optics_name, version, psf_size, num_psfs, N_orders = key
-        wavelengths = sorted(grouped_datasets[key])
-        wavelengths_str = ', '.join(map(str, wavelengths))
-        print(f"{optics_name:<20} | {version:<8} | {psf_size:<8} | {num_psfs:<8} | {N_orders:<8} | {wavelengths_str:<15}")
-    print('-' * 100)
+    for row in all_rows:
+        if row['type'] == 'M':
+            key = (row['optics_name'], row['version'], row['psf_size'], 
+                   row['num_psfs'], row['N_orders'], row['type'])
+            mono_groups[key].append(row['wavelength'])
+        else:
+            key = (row['optics_name'], row['version'], row['psf_size'], 
+                   row['num_psfs'], row['N_orders'], row['type'], 
+                   row['filter'], row['sampling'])
+            poly_groups[key].append(row['temperature'])
+    
+    # Sort and display monochromatic datasets (grouped by wavelengths)
+    for key in sorted(mono_groups.keys()):
+        optics_name, version, psf_size, num_psfs, N_orders, type_val = key
+        wavelengths = sorted(mono_groups[key], key=lambda x: int(x))
+        wavelengths_str = ', '.join(f"{w}nm" for w in wavelengths)
+        print(f"{optics_name:<18} | {version:<8} | {psf_size:<8} | {num_psfs:<8} | {N_orders:<8} | {type_val:<4} | {'N/A':<6} | {'N/A':<8} | {'N/A':<20} | {wavelengths_str:<15}")
+    
+    # Sort and display polychromatic datasets (grouped by temperatures)
+    for key in sorted(poly_groups.keys()):
+        optics_name, version, psf_size, num_psfs, N_orders, type_val, filter_val, sampling = key
+        temperatures = sorted(poly_groups[key], key=lambda x: int(x))
+        temperatures_str = ', '.join(f"{t}K" for t in temperatures)
+        print(f"{optics_name:<18} | {version:<8} | {psf_size:<8} | {num_psfs:<8} | {N_orders:<8} | {type_val:<4} | {filter_val:<6} | {sampling:<8} | {temperatures_str:<20} | {'N/A':<15}")
+    
+    print('-' * 140)
 
 
 # Corresponding to the number of branches holding the secondary, the lists associated state whether or not we need the absolute value 
@@ -146,10 +335,18 @@ def absolution_coefs(coefs, optics_version="1_0", full_absolution_even=False):
     Raises:
         TypeError: If the input is not a NumPy array or a PyTorch tensor.
     """
-    num_supports = int(optics_version.split('_')[1])
+    try : 
+        num_supports = int(optics_version.split('_')[1])
+
+    except :
+        num_supports = 3 # If doesn't contain '_' assume 3 supports (version 1_3, 2_3, etc)
     dict_version = dict_absolutions[num_supports] if not full_absolution_even else dict_absolutions[0]
     # Mask is a conversion to get True for each coefficient that needs to be converted to absolute value.
-    mask = [boo for i, boo in enumerate(dict_version) for j in range(i+2)]
+    mask = [boo for i, boo in enumerate(dict_version) for j in range(i+2)][:(coefs.shape[-1])]
+    # print(coefs)
+    # print(coefs.shape)
+    # print(coefs[0],coefs[1],)
+    # print(mask)
     # Let's perform the conversion
     if isinstance(coefs, np.ndarray):
         coefs = np.where(mask, np.abs(coefs), coefs)
@@ -160,9 +357,51 @@ def absolution_coefs(coefs, optics_version="1_0", full_absolution_even=False):
     return coefs
 
 
+# def filemaker(optics_name="NewtonianTelescope", optics_version="1_3", 
+#               psf_size="32", num_psfs="1e5", N_orders="21", 
+#               chromatism="M", wavelength="1000"):
+#     """
+#     Create the filename based on the given parameters.
+
+#     Args:
+#         optics_name (str, optional): Name of the optics. Defaults to "NewtonianTelescope".
+#         optics_version (str, optional): Version of the dataset. Defaults to "1_3".
+#         psf_size (str, optional): PSF size parameter. Defaults to "32".
+#         num_psfs (str, optional): Number of PSFs. Defaults to "1e5".
+#         N_orders (str, optional): N Orders. Defaults to "21".
+#         chromatism (str, optional): Chromatism. Defaults to "M".
+#         wavelength (str, optional): Wavelength. Defaults to "1000".
+
+#     Returns:
+#         tuple: A tuple containing the dictionary of parameters and the filename.
+
+#     Example:
+#     >>> filemaker(optics_name="NewtonianTelescope", optics_version="1_3", psf_size="32", num_psfs="1e5", N_orders="21", chromatism="M", wavelength="1000")
+#     ({'optics_name': 'NewtonianTelescope', 'optics_version': '1_3', 'psf_size': '32', 'num_psfs': '1e5', 'N_orders': '21', 'chromatism': 'M', 'wavelength': '1000'}, 'NewtonianTelescope_v1_3_N32_P1e5_J21_ChM_W1000nm.hdf5')    
+#     """
+#     dict_params = {
+#         "optics_name": optics_name,
+#         "optics_version": optics_version,
+#         "psf_size": psf_size,
+#         "num_psfs": num_psfs,
+#         "N_orders": N_orders,
+#         "chromatism": chromatism,
+#         "wavelength": wavelength
+#     }
+#     filename = f"{dict_params['optics_name']}_"+\
+#                f"v{dict_params['optics_version']}_"+\
+#                f"N{dict_params['psf_size']}_"+\
+#                f"P{dict_params['num_psfs']}_"+\
+#                f"J{dict_params['N_orders']}_"+\
+#                f"Ch{dict_params['chromatism']}_"+\
+#                f"W{dict_params['wavelength']}nm.hdf5"
+#     return dict_params,filename
+
+
 def filemaker(optics_name="NewtonianTelescope", optics_version="1_3", 
               psf_size="32", num_psfs="1e5", N_orders="21", 
-              chromatism="M", wavelength="1000"):
+              chromatism="M", wavelength="1000", filter_param="Y", 
+              sampling="", temperature=""):
     """
     Create the filename based on the given parameters.
 
@@ -172,33 +411,66 @@ def filemaker(optics_name="NewtonianTelescope", optics_version="1_3",
         psf_size (str, optional): PSF size parameter. Defaults to "32".
         num_psfs (str, optional): Number of PSFs. Defaults to "1e5".
         N_orders (str, optional): N Orders. Defaults to "21".
-        chromatism (str, optional): Chromatism. Defaults to "M".
-        wavelength (str, optional): Wavelength. Defaults to "1000".
+        chromatism (str, optional): Chromatism type: 'M'/'mono' for monochromatic, 'P'/'poly' for polychromatic. Defaults to "M".
+        wavelength (str, optional): Wavelength for monochromatic files. Defaults to "1000".
+        filter_param (str, optional): Filter parameter for polychromatic files (e.g., "5"). Defaults to "".
+        sampling (str, optional): Sampling parameter for polychromatic files (e.g., "5"). Defaults to "".
+        temperature (str, optional): Temperature for polychromatic files (e.g., "10000"). Defaults to "".
 
     Returns:
         tuple: A tuple containing the dictionary of parameters and the filename.
 
-    Example:
-    >>> filemaker(optics_name="NewtonianTelescope", optics_version="1_3", psf_size="32", num_psfs="1e5", N_orders="21", chromatism="M", wavelength="1000")
-    ({'optics_name': 'NewtonianTelescope', 'optics_version': '1_3', 'psf_size': '32', 'num_psfs': '1e5', 'N_orders': '21', 'chromatism': 'M', 'wavelength': '1000'}, 'NewtonianTelescope_v1_3_N32_P1e5_J21_ChM_W1000nm.hdf5')    
+    Examples:
+        Monochromatic:
+        >>> filemaker(optics_name="NewtonianTelescope", optics_version="1_3", psf_size="32", num_psfs="1e5", N_orders="21", chromatism="M", wavelength="1000")
+        ({'optics_name': 'NewtonianTelescope', 'optics_version': '1_3', 'psf_size': '32', 'num_psfs': '1e5', 'N_orders': '21', 'chromatism': 'M', 'wavelength': '1000', 'filter_param': '', 'sampling': '', 'temperature': ''}, 'NewtonianTelescope_v1_3_N32_P1e5_J21_ChM_W1000nm.hdf5')
+        
+        Polychromatic:
+        >>> filemaker(optics_name="NewtonianTelescope", optics_version="1_3", psf_size="32", num_psfs="1e5", N_orders="21", chromatism="P", filter_param="5", sampling="5", temperature="10000")
+        ({'optics_name': 'NewtonianTelescope', 'optics_version': '1_3', 'psf_size': '32', 'num_psfs': '1e5', 'N_orders': '21', 'chromatism': 'P', 'wavelength': '', 'filter_param': '5', 'sampling': '5', 'temperature': '10000'}, 'NewtonianTelescope_v1_3_N32_P1e5_J21_ChP_Phot5_Dw5_BB10000K.hdf5')
     """
+    
+    # Normalize chromatism input
+    chromatism_normalized = chromatism.upper()
+    if chromatism.lower() in ['mono', 'monochromatic']:
+        chromatism_normalized = 'M'
+    elif chromatism.lower() in ['poly', 'polychromatic']:
+        chromatism_normalized = 'P'
+    
     dict_params = {
         "optics_name": optics_name,
         "optics_version": optics_version,
         "psf_size": psf_size,
         "num_psfs": num_psfs,
         "N_orders": N_orders,
-        "chromatism": chromatism,
-        "wavelength": wavelength
+        "chromatism": chromatism_normalized,
+        "wavelength": wavelength,
+        "filter_param": filter_param,
+        "sampling": sampling,
+        "temperature": temperature
     }
-    filename = f"{dict_params['optics_name']}_"+\
-               f"v{dict_params['optics_version']}_"+\
-               f"N{dict_params['psf_size']}_"+\
-               f"P{dict_params['num_psfs']}_"+\
-               f"J{dict_params['N_orders']}_"+\
-               f"Ch{dict_params['chromatism']}_"+\
-               f"W{dict_params['wavelength']}nm.hdf5"
-    return dict_params,filename
+    
+    # Build base filename
+    base_filename = f"{dict_params['optics_name']}_" + \
+                   f"v{dict_params['optics_version']}_" + \
+                   f"N{dict_params['psf_size']}_" + \
+                   f"P{dict_params['num_psfs']}_" + \
+                   f"J{dict_params['N_orders']}_"
+    
+    # Add chromatism-specific parts
+    if chromatism_normalized == 'M':
+        # Monochromatic: ChM_W{wavelength}nm
+        filename = base_filename + f"ChM_W{dict_params['wavelength']}nm.hdf5"
+    elif chromatism_normalized == 'P':
+        # Polychromatic: ChP_Phot{filter}_Dw{sampling}_BB{temperature}K
+        filename = base_filename + f"ChP_Phot{dict_params['filter_param']}_Dw{dict_params['sampling']}_BB{dict_params['temperature']}K.hdf5"
+    else:
+        # Fallback for backwards compatibility
+        filename = base_filename + f"Ch{dict_params['chromatism']}_W{dict_params['wavelength']}nm.hdf5"
+    
+    return dict_params, filename
+
+
 
 class PSF_Reader:
     """
@@ -206,7 +478,11 @@ class PSF_Reader:
     """
     def __init__(self, optics_name="NewtonianTelescope", optics_version="1_3",
                  psf_size=32, num_psfs="1e5", N_orders="21", 
-                 chromatism="M", wavelength="1000",
+
+                 chromatism="mono", 
+                 wavelength="1000",
+                 filter_param=None, sampling=None, temperature=None,
+
                  oversampled=False, scale=1,
                  use_absolution=False,full_absolution_even = False
                  ):
@@ -215,8 +491,13 @@ class PSF_Reader:
         self.psf_size = psf_size
         self.num_psfs = num_psfs
         self.N_orders = N_orders
+
         self.chromatism = chromatism
         self.wavelength = wavelength
+        self.filter_param = filter_param
+        self.sampling = sampling
+        self.temperature = temperature
+
         self.oversampled = oversampled
         self.scale = scale
         self.min_J = 1
@@ -225,7 +506,8 @@ class PSF_Reader:
 
         dict_params,filename_psfs = filemaker(optics_name=optics_name, optics_version=optics_version,
                                   psf_size=psf_size, num_psfs=num_psfs, N_orders=N_orders,
-                                  chromatism=chromatism, wavelength=wavelength)
+                                  chromatism=chromatism, wavelength=wavelength,
+                                  filter_param=filter_param, sampling=sampling, temperature=temperature)
         self.dict_params = dict_params
         self.optics_name = dict_params['optics_name']
         self.optics_version = dict_params['optics_version']
@@ -249,7 +531,8 @@ class PSF_Reader:
         with h5py.File(self.filepath, 'r') as file:
             metadata_group = file['METADATA']
             for key in metadata_group.keys():
-                setattr(self, key, metadata_group[key][()])
+                raw_value = metadata_group[key][()]
+                setattr(self, key, raw_value if not isinstance(raw_value, bytes) else raw_value.decode('utf-8'))
             if self.chromatism == 'poly':
                 self.sampling_wl = metadata_group['sampling_wl'][()]
             else:
@@ -309,6 +592,7 @@ class PSF_Reader:
 
         # Here the weights are optionnally absoluted if needed : 
         if self.use_absolution:
+            # print("Weights shape before absolution :",weights_dataset.shape)
             weights_dataset = absolution_coefs(weights_dataset,optics_version=self.optics_version,full_absolution_even = self.full_absolution_even)
 
         # Add noise to the dataset if noise_level is specified
