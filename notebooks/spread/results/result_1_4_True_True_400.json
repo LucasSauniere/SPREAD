@@ -1,0 +1,7 @@
+{
+    "optics_version": "1_4",
+    "use_absolution": true,
+    "full_absolution_even": true,
+    "wavelength": "400",
+    "final_val_loss": 0.00019350881743176914
+}

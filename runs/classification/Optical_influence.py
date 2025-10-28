@@ -38,7 +38,7 @@ def main(use_absolution, full_absolution_even, optics_version, wavelength='1000'
     img_size = psf_reader.psf_size
 
     from spread import Trainer_Spread, get_default_task_configs
-    task_configs = get_default_task_configs(psf_reader, task_names=["ZerNet_0"], device="cuda", load_models_only=True)
+    task_configs = get_default_task_configs(psf_reader, task_names=["ZerNet0"], device="cuda", load_models_only=True)
     trainer = Trainer_Spread(task_configs, train_loader, val_loader, device="cuda")
 
 

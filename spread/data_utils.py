@@ -317,7 +317,7 @@ dict_absolutions = {0 : [False,True,False,True,False,True],#
                     7 : [False,False,False,False,False,True],
                     }
 
-def absolution_coefs(coefs, optics_version="1_0", full_absolution_even=False):
+def absolution_coefs(coefs, optics_version="1_0", full_absolution_even=False,mask=None):
     """
     Convert the coefficients to absolute values based on the given optics version.
 
@@ -337,12 +337,12 @@ def absolution_coefs(coefs, optics_version="1_0", full_absolution_even=False):
     """
     try : 
         num_supports = int(optics_version.split('_')[1])
-
     except :
         num_supports = 3 # If doesn't contain '_' assume 3 supports (version 1_3, 2_3, etc)
     dict_version = dict_absolutions[num_supports] if not full_absolution_even else dict_absolutions[0]
     # Mask is a conversion to get True for each coefficient that needs to be converted to absolute value.
-    mask = [boo for i, boo in enumerate(dict_version) for j in range(i+2)][:(coefs.shape[-1])]
+    if mask == None:
+        mask = [boo for i, boo in enumerate(dict_version) for j in range(i+2)][:(coefs.shape[-1])]
     # print(coefs)
     # print(coefs.shape)
     # print(coefs[0],coefs[1],)
@@ -484,7 +484,7 @@ class PSF_Reader:
                  filter_param=None, sampling=None, temperature=None,
 
                  oversampled=False, scale=1,
-                 use_absolution=False,full_absolution_even = False
+                 use_absolution=False,full_absolution_even = False, mask_absolution=None,
                  ):
         self.optics_name = optics_name
         self.optics_version = optics_version
@@ -503,6 +503,7 @@ class PSF_Reader:
         self.min_J = 1
         self.use_absolution = use_absolution
         self.full_absolution_even = full_absolution_even # S
+        self.mask_absolution = mask_absolution 
 
         dict_params,filename_psfs = filemaker(optics_name=optics_name, optics_version=optics_version,
                                   psf_size=psf_size, num_psfs=num_psfs, N_orders=N_orders,
@@ -593,7 +594,7 @@ class PSF_Reader:
         # Here the weights are optionnally absoluted if needed : 
         if self.use_absolution:
             # print("Weights shape before absolution :",weights_dataset.shape)
-            weights_dataset = absolution_coefs(weights_dataset,optics_version=self.optics_version,full_absolution_even = self.full_absolution_even)
+            weights_dataset = absolution_coefs(weights_dataset,optics_version=self.optics_version,full_absolution_even = self.full_absolution_even,mask=self.mask_absolution)
 
         # Add noise to the dataset if noise_level is specified
         if noise_level is not None:

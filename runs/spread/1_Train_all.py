@@ -33,7 +33,7 @@ def main(use_absolution, full_absolution_even, optics_version,wavelength="1000")
                             task_names=["Diffusion", "StepNet", "ZerNet","ZerNet_eps"], # By default set to None, all tasks are used ["Diffusion", "ZerNet", "StepNet"]
                             # task_names=["Diffusion"], 
                             device=device) 
-    trainer = Trainer_Spread(task_configs, train_loader, val_loader, device="cuda")
+    trainer = Trainer_Spread(task_configs, train_loader, val_loader, device=device)
     trainer.train()
     # # Plot losses
     # example_task_name = list(task_configs.keys())[0]

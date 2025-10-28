@@ -414,7 +414,7 @@ class ZerNetMini(nn.Module):
     """
     Minimal, physics-aware CNN for 16x16 PSFs → Zernike coefficients [-1, 1].
     """
-    def __init__(self, num_classes, img_size=16):
+    def __init__(self, num_classes, img_size=16, dense_units=128):
         super().__init__()
         self.img_size = img_size
 
@@ -446,10 +446,10 @@ class ZerNetMini(nn.Module):
         # --- Lightweight regressor ---
         self.decoder = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(fsize, 128),
+            nn.Linear(fsize, dense_units),
             nn.ReLU(inplace=True),
             nn.Dropout(0.1),
-            nn.Linear(128, num_classes),
+            nn.Linear(dense_units, num_classes),
             nn.Hardtanh(min_val=-1.1, max_val=1.1)
         )
 
