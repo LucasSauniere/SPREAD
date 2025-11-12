@@ -8,7 +8,9 @@ import numpy as np
 
 # Environment variable pointing where the datasets and models are stored.
 # global_path = "/datadec/cppm/sauniere/"
-global_path = os.environ.get('GLOBAL_PATH')
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+global_path = os.environ.get('GLOBAL_PATH') if not torch.cuda.is_available() else ""
+# global_path = os.environ.get('GLOBAL_PATH') 
 # global_path = "/renoir/sauniere/Desktop/Thesis/Modules/psfcraft/data"
 
 get_path_data = lambda optics_name,optics_version : os.path.join(global_path,"PSFCraft",str(optics_name),'v'+str(optics_version))

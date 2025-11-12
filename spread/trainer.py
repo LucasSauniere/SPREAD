@@ -526,7 +526,7 @@ class Trainer_Spread(nn.Module):
         )
 
 
-    def predict_spread(self,data_loader,batch_t = None, sampling_method = 'ddpm',clip_denoised = False,psf_reader = None):
+    def predict_spread(self,data_loader,batch_t = None, sampling_method = 'ddpm',clip_denoised = False,psf_reader = None,reconstruction=True):
         
         gaussian_diffusion = self.task_configs["Diffusion"]["model"]
         zernet_classifier = self.task_configs["ZerNet"]["model"]
@@ -588,14 +588,19 @@ class Trainer_Spread(nn.Module):
         coefs_den_true = zernet_classifier(psfs_den_true).detach()
         coefs_den_pred = zernet_classifier(psfs_den_pred).detach()
 
-        print("\n3rd processing step : Reconstructing PSFs")
-        # Compute the progressive reconstructed psfs
-        from spread.psfcraft import PSF_Reconstruction
-        reconstruction = PSF_Reconstruction(psf_reader)
-        
-        psfs_rec_clean, psfs_rec_true, psfs_rec_pred = reconstruction.progressive_reconstructions(
-                                                                    [coefs_clean_pred, coefs_den_true, coefs_den_pred]
-                                                                )
+        if reconstruction :
+            print("\n3rd processing step : Reconstructing PSFs")
+            # Compute the progressive reconstructed psfs
+            from spread.psfcraft import PSF_Reconstruction
+            reconstruction = PSF_Reconstruction(psf_reader)
+            
+            psfs_rec_clean, psfs_rec_true, psfs_rec_pred = reconstruction.progressive_reconstructions(
+                                                                        [coefs_clean_pred, coefs_den_true, coefs_den_pred]
+                                                                    )
+        else :
+            psfs_rec_clean = torch.zeros(all_images.shape)
+            psfs_rec_true = torch.zeros(all_images.shape)
+            psfs_rec_pred = torch.zeros(all_images.shape)
         return (
             all_images,
             noisy_images,
@@ -617,7 +622,7 @@ class Trainer_Spread(nn.Module):
     
 
     def process_and_save_estimations(self,rec_path,data_loader,batch_t,snrs_true, \
-                        sampling_method = 'ddpm',return_values=False,psf_reader = None):
+                        sampling_method = 'ddpm',return_values=False,psf_reader = None,reconstruction=True):
         """
         This functions goes from original images to estimated coefficients based on all kinds of images.
         """
@@ -626,7 +631,7 @@ class Trainer_Spread(nn.Module):
             psfs_rec_clean, psfs_rec_true, psfs_rec_pred, \
                 coefs_true, coefs_clean_pred, coefs_den_true, coefs_den_pred, \
                     timesteps_true, timesteps_pred = self.predict_spread(data_loader,\
-                                                    batch_t = batch_t, sampling_method = sampling_method,psf_reader = psf_reader)
+                                                    batch_t = batch_t, sampling_method = sampling_method,psf_reader = psf_reader,reconstruction=reconstruction)
 
         from .utils import to_numpy
 

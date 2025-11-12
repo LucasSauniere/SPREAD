@@ -1,6 +1,7 @@
 
 
 import os 
+import torch 
 
 import h5py
 import numpy as np
@@ -10,6 +11,56 @@ import numpy as np
 
 path_zemax_psfs = "/mnt/cppm_fs_dispers/data/zemax_psfs/"
 all_zemax_data = lambda : os.listdir(path_zemax_psfs)
+
+
+import numpy as np
+def normalize_coefficients(self, coefficients):
+    """
+    coefficients: np.ndarray of shape (..., N) in meters (~1e-9)
+    self.wfe_budget: array of N budgets in nanometers, e.g. [0,100,100,50,50]
+    """
+    # Convert budgets (nm -> m)
+    budgets_m = np.array(self.wfe_budget[1:]) * 1e-9  # skip piston term if [0,...]
+    
+    # Reference (largest) budget in meters
+    bmax_m = budgets_m.max()
+    
+    # Compute sqrt-based scaling weights
+    weights = np.sqrt(bmax_m / budgets_m)  # dimensionless multipliers
+    
+    # Apply normalization
+    y_scaled = coefficients * weights  # each coefficient scaled accordingly
+
+    # Compute summary stats
+    self.dict_min_max_mean_std["Y"] = {
+        "min": float(y_scaled.min()),
+        "max": float(y_scaled.max()),
+        "mean": float(y_scaled.mean()),
+        "std": float(y_scaled.std())
+    }
+
+    # Optional: normalize globally to [-1, 1] scale
+    y_scaled /= np.abs(y_scaled).max()
+
+    return y_scaled
+
+
+def generate_residual_timesteps(psf_reader,res_T):
+    num_samples = psf_reader.num_samples_train
+
+    # Sample from a normal distribution (mean=0, std=res_T/3)
+    raw = torch.randn(num_samples) * res_T/3
+    # plot_hist(raw)
+
+    # Keep only positive values (half-Gaussian)
+    half_gaussian = torch.abs(raw)-0.5
+    # plot_hist(half_gaussian)
+
+    # Round and clamp to [0, T]
+    half_gaussian = half_gaussian.round().long()
+    # half_gaussian = torch.clamp(half_gaussian, min=0, max=T)
+    
+    return half_gaussian
 
 def get_dataframe():
 

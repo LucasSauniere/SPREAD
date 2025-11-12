@@ -378,7 +378,7 @@ def display_predictions_single(labels,predicted_coeffs, err_type='rmse',savename
     true_coeffs, predicted_coeffs = labels.cpu().detach().numpy().copy() , predicted_coeffs.cpu().detach().numpy().copy()
     # true_coeffs, predicted_coeffs = true_coeffs.T, predicted_coeffs.T
 
-    cmap = mpl.colormaps['inferno']
+    cmap = mpl.colormaps['inferno'] if true_coeffs.shape[1]>=8 else mpl.colormaps['plasma']
     ax1 = plt.subplot(gs[0,0])
     # print(true_coeffs.shape)
     # ----------------  SCATTER PLOT  ------------------------
@@ -598,8 +598,8 @@ def display_predictions_radial(y_true,y_pred, wfe_budget,method="contour",transp
         ax.set_xlim(-max_value,max_value)
         ax.set_ylim(-max_value,max_value)
     # plt.suptitle('Hexbin Plot of True vs. Predicted Coefficients for each radial order')
-    if save_plots:
-        plt.savefig(self.PLOTS_PATH+'PredRadial_'+self.save_name, dpi=300, transparent=transparent)
+    # if save_plots:
+    #     plt.savefig(self.PLOTS_PATH+'PredRadial_'+self.save_name, dpi=300, transparent=transparent)
     plt.show()
 
 
@@ -643,7 +643,19 @@ def display_predictions_blandaltman(y_true, y_pred, transparent=False, save_plot
     plt.grid()
     plt.show()
 
-
+def plot_hist(half_gaussian):
+    """
+    Plots a histogram of the given tensor. 
+    Used for visualizing the half-Gaussian distribution of residuals timesteps.
+    """
+    from matplotlib import pyplot as plt
+    plt.figure(figsize=(8, 3))
+    plt.hist(half_gaussian.numpy(), bins=range(int(half_gaussian.min().item())-1, int(half_gaussian.max().item())+2))
+    plt.title("Half-Gaussian Distribution (0 to T)")
+    plt.xlabel("Timestep")
+    plt.ylabel("Frequency")
+    plt.grid(True)
+    plt.show()
 
 # class Predictions:
 #     def __init__(self, model, device, dataloader, noise_level, PLOTS_PATH=None, FILENAME_PSFS=None):
