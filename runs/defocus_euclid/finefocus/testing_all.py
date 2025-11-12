@@ -26,7 +26,7 @@ def load_model_for_temperature(temperature, device):
     print(f"{'='*80}\n")
     
     use_absolution, full_absolution_even = True, True 
-    type_focus = 'raw'
+    type_focus = 'finefocus'
     mask_absolution = None
 
     # Load in the data using the PSF_Reader class
@@ -40,7 +40,7 @@ def load_model_for_temperature(temperature, device):
         psf_size=16, 
         num_psfs="1e4", 
         N_orders=10,
-        sampling=10 if type_focus == 'raw' else 11,
+        sampling=10 if type_focus == 'focus' else 11,
         chromatism='poly',
         filter_param='Y',
         temperature=temperature,
@@ -155,14 +155,14 @@ def test_nids_position(nids_pos, models_dict, device, type_focus='focus'):
         nids_pos: NIDS position identifier (e.g., '11', '12', etc.)
         models_dict: Dictionary mapping temperatures to loaded models
         device: torch device
-        type_focus: Type of focus data ('focus' or 'raw')
+        type_focus: Type of focus data ('focus' or 'finefocus')
     """
     print(f"\n{'='*80}")
     print(f"Processing NIDS position: {nids_pos}")
     print(f"{'='*80}\n")
     
     # Load the data
-    filename = f'/datadec/cppm/sauniere/data_euclid/star_crops/focus/star_crops_nidspos_{nids_pos}_{type_focus}.npz'
+    filename = f'/datadec/cppm/sauniere/data_euclid/star_crops/finefocus/star_crops_nidspos_{nids_pos}_{type_focus}.npz'
     
     if not os.path.exists(filename):
         print(f"Warning: File not found: {filename}")
@@ -309,7 +309,7 @@ if __name__ == "__main__":
     print(f"{'='*80}\n")
     
     # Test on all NIDS positions
-    type_focus = 'focus'
+    type_focus = 'finefocus'
     
     for idx, nids_pos in enumerate(nids_positions, 1):
         print(f"\n>>> Processing NIDS position {idx}/{len(nids_positions)}: {nids_pos}")
