@@ -57,3 +57,6 @@ docs/_build/
 spread.egg-info/
 spread.egg-info/*
 spread/__pycache__/*
+# pixi environments
+.pixi
+*.egg-info
