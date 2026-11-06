@@ -36,12 +36,17 @@ Options: `--product` and `--select VERSION:NM` can be repeated, and `validate.py
 
 ## Cost
 
-Measured on 1000 PSFs with 11 workers on a 6-core, 12-thread laptop CPU (i5-11500H): about 7 PSF/s. The other rows are extrapolated from that rate; no 100,000-PSF run has been done with this workflow. The 2024 run took 2.3–2.9 h per parent file on an unrecorded host.
+Measured rates:
 
-| Product | PSFs | Arrays | Time, one file | All 40 files |
+- 56-core Xeon E5-2680 v4 server, 48 workers: one 10,000-PSF `release-subset` file in 354 s, about 28 PSF/s;
+- 6-core, 12-thread laptop CPU (i5-11500H), 11 workers: 1000 PSFs at about 7 PSF/s.
+
+Everything else in the table is extrapolated from these rates. No 100,000-PSF run has been done with this workflow. The 2024 run took 2.3–2.9 h per parent file on an unrecorded host.
+
+| Product | PSFs | Arrays | One file, server / laptop | All 40 files, one server |
 |---|---|---|---|---|
-| `release-subset` | 10,000 | 84 MB | about 25 min | 3.4 GB, about 16 h |
-| `parent` | 100,000 | 13.9 GB | about 4 h | 558 GB, about 6.5 days |
+| `release-subset` | 10,000 | 84 MB | 6 min (measured) / about 25 min | 3.4 GB, about 4 h |
+| `parent` | 100,000 | 13.9 GB | about 1 h / about 4 h | 558 GB, about 40 h |
 
 The writer streams rows to disk, so memory use does not grow with the array sizes.
 
@@ -87,7 +92,7 @@ The subset is every 10th parent row, without the oversampled array. Both product
 - Coefficients come from PSFcraft's `generate_coefficients` on numpy's legacy global RNG, seeded in the parent process. numpy keeps that stream frozen.
 - PSFs are a deterministic function of the coefficients and use no RNG.
 
-Verified here: on one machine, 1 and 2 workers give byte-identical HDF5 files, as do repeated runs with 11 workers (laptop i5-11500H and mardec node Xeon E5-2680 v4). This needs one OpenBLAS thread per process, which `generate.py` enforces: with threaded BLAS the PSFs change by up to 4e-16 of peak with the thread count. Not promised: identical bytes on other hardware or library versions, where PSFs differ by rounding (next section). Provenance sidecars change between runs because they hold timestamps and the host name.
+Verified here: on one machine, 1 and 2 workers give byte-identical HDF5 files, as do repeated runs with 11 workers (laptop i5-11500H and mardec node Xeon E5-2680 v4). This needs one OpenBLAS thread per process, which `generate.py` enforces: with threaded BLAS the PSFs change by up to 4e-16 of peak with the thread count. Across machines, the same config gives byte-identical coefficients, and PSFs within 1.8e-15 of peak (smoke config, laptop i5-11500H vs Xeon E5-2680 v4). Not promised: identical PSF bytes on other hardware or library versions, where PSFs differ by rounding (next section). Provenance sidecars change between runs because they hold timestamps and the host name.
 
 ## Outputs
 
