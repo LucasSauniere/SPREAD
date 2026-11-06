@@ -87,7 +87,7 @@ The subset is every 10th parent row, without the oversampled array. Both product
 - Coefficients come from PSFcraft's `generate_coefficients` on numpy's legacy global RNG, seeded in the parent process. numpy keeps that stream frozen.
 - PSFs are a deterministic function of the coefficients and use no RNG.
 
-Verified here: on one machine, 1 and 2 workers give byte-identical HDF5 files, as do repeated runs with 11 workers. Not promised: identical bytes on other hardware or library versions, where PSFs differ by rounding (next section). Provenance sidecars change between runs because they hold timestamps and the host name.
+Verified here: on one machine, 1 and 2 workers give byte-identical HDF5 files, as do repeated runs with 11 workers (laptop i5-11500H and mardec node Xeon E5-2680 v4). This needs one OpenBLAS thread per process, which `generate.py` enforces: with threaded BLAS the PSFs change by up to 4e-16 of peak with the thread count. Not promised: identical bytes on other hardware or library versions, where PSFs differ by rounding (next section). Provenance sidecars change between runs because they hold timestamps and the host name.
 
 ## Outputs
 

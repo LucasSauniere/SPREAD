@@ -19,6 +19,12 @@ from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
 
+# OpenBLAS results change in the last bit with its thread count (up to 4e-16 of the PSF peak on a
+# 56-core Xeon E5-2680 v4), so every process, workers included, uses one BLAS thread. Output then does
+# not depend on --workers. This must run before numpy is imported.
+BLAS_THREADS = '1'
+os.environ['OPENBLAS_NUM_THREADS'] = os.environ['OMP_NUM_THREADS'] = BLAS_THREADS
+
 import h5py
 import numpy as np
 
@@ -50,6 +56,7 @@ def environment():
         'platform': platform.platform(),
         'machine': platform.machine(),
         'host': platform.node(),
+        'blas_threads': int(BLAS_THREADS),
         'packages': sorted(f"{d.metadata['Name']}=={d.version}" for d in metadata.distributions()),
         'poppy_conf': {key: getattr(poppy.conf, key) for key in ('use_fftw', 'use_mkl', 'use_numexpr', 'double_precision')},
         'poppy_active_backends': {name: getattr(accel_math, f'_USE_{name}') for name in ('FFTW', 'MKL', 'NUMEXPR', 'CUPY', 'OPENCL')},
@@ -74,10 +81,8 @@ def psf_rows(cfg, spec, coefficients, workers):
         _init_worker(cfg, spec.version, spec.wavelength_m)
         yield from map(_compute_row, coefficients)
         return
-    # One BLAS thread per worker: measured about 30% faster on 12 threads, with byte-identical output.
-    os.environ.setdefault('OMP_NUM_THREADS', '1')
-    os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
-    # spawn, so that workers inherit no state from the parent, whatever the platform default.
+    # Workers inherit the one-BLAS-thread environment set above; on 12 threads this was also about 30%
+    # faster than threaded BLAS. spawn, so that workers inherit no other state, whatever the platform default.
     context = multiprocessing.get_context('spawn')
     with context.Pool(workers, _init_worker, (cfg, spec.version, spec.wavelength_m)) as pool:
         yield from pool.imap(_compute_row, coefficients, chunksize=8)

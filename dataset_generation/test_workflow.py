@@ -10,6 +10,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+# As in generate.py: one BLAS thread, so that the upstream writer run in this process gives the same
+# bytes as generate.py (OpenBLAS rounding depends on its thread count). Must precede the numpy import.
+os.environ['OPENBLAS_NUM_THREADS'] = os.environ['OMP_NUM_THREADS'] = '1'
+
 import h5py
 import numpy as np
 import pytest
