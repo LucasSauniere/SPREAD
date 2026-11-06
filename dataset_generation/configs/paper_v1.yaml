@@ -1,0 +1,56 @@
+# Paper dataset configuration (D-11): 40 monochromatic Newtonian-telescope PSF datasets.
+# Every physical value is passed to PSFcraft explicitly; PSFcraft defaults are not relied on.
+# A run makes NEW seeded draws with the same configuration. It does not recreate the 2024 samples,
+# which were drawn unseeded. The released data remain rows of the surviving 2024 files (D-04).
+schema_version: 1
+config_id: paper_v1
+description: AJ manuscript datasets, 8 support configurations x 5 wavelengths, J=28.
+generator:
+  psfcraft_repository: https://gitlab.in2p3.fr/dispers/psfcraft.git
+  psfcraft_revision: 09b6ceec783093842b0092e5d43c10a16be67719
+  # poppy >= 1.1.2 calls get_optical_system(), which PSFcraft does not override, so the Zernike
+  # aberrations are silently dropped. See README.md before changing this pin.
+  poppy_version: 1.1.1
+  # Candidate revision of the 2024 run. Provenance only, not used by this workflow.
+  historical_revision: 992a248fa4cae8f90387e2276ab21fc8f01628be
+optics:
+  name: NewtonianTelescope
+  primary_radius_m: 0.5
+  secondary_radius_m: 0.1
+  # PSF_Generator cannot set the strut width. This value is read back from the built pupil and checked.
+  strut_width_m: 0.02
+  versions: ['1_0', '1_1', '1_2', '1_3', '1_4', '1_5', '1_6', '1_7']
+detector:
+  pixelscale_arcsec: 0.05
+  size_px: 32
+  oversampling: 4
+source:
+  wavelengths_m: [2.0e-7, 4.0e-7, 6.0e-7, 8.0e-7, 1.0e-6]
+aberrations:
+  # Noll j = 1..28, half-width of U(-B, +B), nm of OPD.
+  wfe_budget_nm: [0, 100, 100, 50, 50, 50, 36, 36, 36, 36, 18, 18, 18, 18, 18,
+                  9, 9, 9, 9, 9, 9, 5, 5, 5, 5, 5, 5, 5]
+sampling:
+  n_psfs: 100000
+  # Arbitrary, fixed at the date of the 2024 run. Per-dataset seeds derive from it.
+  base_seed: 20240326
+products:
+  parent:
+    stride: 1
+    store_oversampled: true
+    configuration_id: psfcraft-nt-v{version}-n{size}-j{j}-w{nm}nm-p1e5
+    in_manifest: true
+  release-subset:
+    stride: 10
+    store_oversampled: false
+    configuration_id: spread-nt-v{version}-n{size}-j{j}-w{nm}nm-s10k
+    in_manifest: true
+acceptance:
+  # Measured on the 2024 files: 0.8504 to 0.9889 (rows 0::10 of all 40). Flux cannot exceed 1 for
+  # normalize='first'; the lower bound catches flux lost from a wrong field of view.
+  psf_sum_min: 0.80
+  psf_sum_max: 1.0
+  rebin_rel_tol: 1.0e-12
+  # D-11: max |recomputed - stored| / peak. Approved 2026-11-06 (Q-14); worst measured 1.2e-14.
+  recompute_rel_tol: 1.0e-12
+  uniformity_alpha: 1.0e-3

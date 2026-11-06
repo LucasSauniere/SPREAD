@@ -1,0 +1,22 @@
+# Locked environment of the dataset generation workflow, kept apart from the SPREAD environment because
+# PSFcraft requires Python >= 3.11 and SPREAD is pinned to Python 3.10 (D-10).
+[workspace]
+name = "spread-dataset-generation"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "==3.12.16"
+numpy = "==2.5.4"
+scipy = "==1.18.1"
+astropy = "==8.0.2"
+h5py = "==3.16.0"
+matplotlib-base = "==3.11.2"
+tqdm = "==4.70.1"
+pyyaml = "==6.0.3"
+pytest = "==9.2.0"
+
+[pypi-dependencies]
+# poppy >= 1.1.2 silently drops PSFcraft's Zernike aberrations. See README.md before changing this pin.
+poppy = "==1.1.1"
+psfcraft = { git = "https://gitlab.in2p3.fr/dispers/psfcraft.git", rev = "09b6ceec783093842b0092e5d43c10a16be67719" }

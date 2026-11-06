@@ -1,0 +1,46 @@
+# Tiny deterministic configuration: same physics as paper_v1, 20 PSFs, 2 pupils, 1 wavelength.
+# It takes seconds on a CPU and its outputs are not datasets of the paper.
+schema_version: 1
+config_id: smoke
+description: Smoke test of the generation workflow. Not a paper dataset.
+generator:
+  psfcraft_repository: https://gitlab.in2p3.fr/dispers/psfcraft.git
+  psfcraft_revision: 09b6ceec783093842b0092e5d43c10a16be67719
+  poppy_version: 1.1.1
+  historical_revision: 992a248fa4cae8f90387e2276ab21fc8f01628be
+optics:
+  name: NewtonianTelescope
+  primary_radius_m: 0.5
+  secondary_radius_m: 0.1
+  strut_width_m: 0.02
+  versions: ['1_3', '1_7']
+detector:
+  pixelscale_arcsec: 0.05
+  size_px: 32
+  oversampling: 4
+source:
+  wavelengths_m: [1.0e-6]
+aberrations:
+  wfe_budget_nm: [0, 100, 100, 50, 50, 50, 36, 36, 36, 36, 18, 18, 18, 18, 18,
+                  9, 9, 9, 9, 9, 9, 5, 5, 5, 5, 5, 5, 5]
+sampling:
+  n_psfs: 20
+  base_seed: 1
+products:
+  parent:
+    stride: 1
+    store_oversampled: true
+    configuration_id: smoke-nt-v{version}-n{size}-j{j}-w{nm}nm-p20
+    in_manifest: false
+  release-subset:
+    stride: 5
+    store_oversampled: false
+    configuration_id: smoke-nt-v{version}-n{size}-j{j}-w{nm}nm-s4
+    in_manifest: false
+acceptance:
+  psf_sum_min: 0.80
+  psf_sum_max: 1.0
+  rebin_rel_tol: 1.0e-12
+  # D-11: max |recomputed - stored| / peak. Approved 2026-11-06 (Q-14); worst measured 1.2e-14.
+  recompute_rel_tol: 1.0e-12
+  uniformity_alpha: 1.0e-3
