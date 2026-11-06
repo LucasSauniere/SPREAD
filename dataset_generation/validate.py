@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate generated PSF datasets against their config. Read-only; exit status 1 if any check fails.
 
-    validate.py CONFIG --output-dir DIR [--product NAME]... [--recompute-rows K] [-o report.json]
+    validate.py CONFIG --output-dir DIR [--product NAME]... [--select VERSION:NM]... [--recompute-rows K] [-o report.json]
 
 Checks schema, counts, finite values, PSF normalization, coefficient bounds and uniformity, the
 recorded seed, checksums, and PSFs recomputed from the stored coefficients. See README.md.
@@ -160,14 +160,16 @@ def main():
     parser.add_argument('config', type=Path)
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--product', action='append')
+    parser.add_argument('--select', action='append', metavar='VERSION:NM', help='only this pupil and wavelength')
     parser.add_argument('--recompute-rows', type=int, default=2)
     parser.add_argument('-o', '--report', type=Path)
     args = parser.parse_args()
 
+    from generate import parse_selection
     cfg = workflow.load_config(args.config)
     workflow.check_pins(cfg)
     report, passed = {}, True
-    for spec in workflow.plan(cfg, args.product):
+    for spec in workflow.plan(cfg, args.product, parse_selection(args.select)):
         path = args.output_dir / spec.relative_path
         if not path.exists():
             report[spec.dataset_id] = {'passed': False, 'error': f'missing {spec.relative_path}'}

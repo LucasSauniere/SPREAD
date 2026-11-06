@@ -32,7 +32,7 @@ $RUN python -W ignore dataset_generation/generate.py $CONFIG --output-dir /data/
 $RUN python -W ignore dataset_generation/generate.py $CONFIG --output-dir /data/psf --product parent --skip-existing
 ```
 
-Options: `--product` and `--select VERSION:NM` can be repeated. `--workers N` defaults to CPUs − 1. `--skip-existing` continues an interrupted sweep.
+Options: `--product` and `--select VERSION:NM` can be repeated, and `validate.py` takes the same two, so it can check a partial run. `--workers N` defaults to CPUs − 1. `--skip-existing` continues an interrupted sweep.
 
 ## Cost
 

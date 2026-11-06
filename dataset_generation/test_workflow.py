@@ -300,6 +300,15 @@ def test_existing_outputs_are_never_overwritten(tmp_path, smoke_cfg):
     assert skipped.returncode == 3 and target.read_bytes() == b'precious'
 
 
+def test_validate_select_checks_only_the_selected_datasets(tmp_path):
+    args = ('--select', '1_3:1000', '--product', 'release-subset')
+    assert run_cli('generate.py', SMOKE, '--output-dir', tmp_path, *args).returncode == 0
+    assert run_cli('validate.py', SMOKE, '--output-dir', tmp_path).returncode == 1  # the rest is missing
+    done = run_cli('validate.py', SMOKE, '--output-dir', tmp_path, *args)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stdout.count('ok  ') == 1 and 'MISSING' not in done.stdout
+
+
 def test_rerun_with_skip_existing_leaves_complete_datasets_alone(smoke_dir):
     before = {p: p.stat().st_mtime_ns for p in smoke_dir.rglob('*') if p.is_file()}
     done = run_cli('generate.py', SMOKE, '--output-dir', smoke_dir, '--skip-existing')
