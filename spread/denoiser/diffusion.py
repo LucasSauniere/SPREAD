@@ -162,12 +162,14 @@ class GaussianDiffusion(nn.Module):
         self.denoiser.eval()
         batch_xt_copy = batch_xt.clone()  # Clone batch_xt to avoid modifying the original tensor
         batch_t_copy = batch_t.clone()  # Clone batch_t to avoid modifying the original tensor
-        # Loop individually over decreasing values for each timestep
+        # Schedule index k holds x_{k+1}, and p_sample at index k maps x_{k+1} to x_k. A sample at index
+        # k therefore needs k + 1 reverse steps, the last one at index 0 (noise-free, x_1 -> x_0).
+        # Before D-22 the loop stopped after index 1 and returned x_1.
         max_timestep = batch_t_copy.max().item()
-        for t in tqdm(reversed(range(0, max_timestep)), desc='DDPM sampling loop (variable timesteps)', total=max_timestep):
+        for t in tqdm(reversed(range(0, max_timestep + 1)), desc='DDPM sampling loop (variable timesteps)', total=max_timestep + 1):
             # batch_t_copy = batch_t.clone()
             # Identify which elements in the batch need processing at this timestep
-            active_mask = batch_t_copy > 0
+            active_mask = batch_t_copy >= 0
             if not torch.any(active_mask):  # If all timesteps are processed, exit early
                 break
             

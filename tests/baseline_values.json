@@ -37,11 +37,11 @@
   "posterior_variance[1]": 2.1797024601255544e-05
  },
  "evaluation_timesteps_snr_1_to_1e4_n1000": {
-  "_note": "generate_SNR_sampling(1, 1e4, 1000, 1000), as in runs/spread/2_Test.py for the 1,000 test PSFs. The hash is informational: it was recorded on one CPU; the test checks agreement with a float64 reference instead.",
-  "min": 2,
-  "max": 496,
-  "sum": 118858,
-  "sha256_int64": "bd2b87f2eeb8813eb21491bcfcab79a6a3903aab56354eeefcc38eb356140a4d"
+  "_note": "generate_SNR_sampling(1, 1e4, 1000, 1000), as in runs/spread/2_Test.py for the 1,000 test PSFs, with the D-22 nearest-step mapping (index = round(t*T) - 1, float64). Before D-22: min 2, max 496, sum 118858, sha256 bd2b87f2eeb8813eb21491bcfcab79a6a3903aab56354eeefcc38eb356140a4d.",
+  "min": 1,
+  "max": 495,
+  "sum": 118343,
+  "sha256_int64": "b922242dbd9ed157cc3b0a228335b67acb07a7dc2fb178b4bfa1ea869de0f65e"
  },
  "parameter_counts_img32_J28": {
   "_note": "Architectures built by get_default_task_configs for 32x32 PSFs and 27 targets. A change breaks loading of released checkpoints. ZerNet includes the paper-era BatchNorm2d(32) restored by D-21 (481,787 without it).",

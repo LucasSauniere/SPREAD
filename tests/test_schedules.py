@@ -107,11 +107,10 @@ def test_snr_to_t_inverts_the_continuous_schedule():
     torch.testing.assert_close(SNR_to_t(ab / (1 - ab)), t_cont, rtol=0, atol=1e-6)
 
 
-def test_snr_to_t_of_discrete_snr_is_one_step_late(sched):
-    """Characterization: mapping SNR[k] back gives t*T = k + 1, not k (one-step offset).
+def test_snr_to_t_of_discrete_snr_is_index_plus_one(sched):
+    """Mapping SNR[k] back with the continuous formula gives t*T = k + 1: index k is time k + 1.
 
-    generate_SNR_sampling floors t*T, so a target S/N is assigned index floor(k + 1 - e). The noisy
-    image then has S/N = SNR[index] <= target (R-26).
+    This is why generate_SNR_sampling subtracts one (D-22, R-26).
     """
     k = torch.arange(10, 990)
     t_scaled = SNR_to_t(sched["SNR"][k]) * T
@@ -132,29 +131,38 @@ def test_evaluation_timesteps_match_float64_reference():
     np.testing.assert_allclose(snrs.numpy(), ref_snrs, rtol=1e-5)
     assert ts.dtype == torch.int64
     assert torch.all(ts[1:] >= ts[:-1])
-    ref = np.floor(ref_t).astype(np.int64)
-    mismatch = ts.numpy() != ref
-    # float32 evaluation may only differ where the float64 value is within float32 error of an integer
-    assert np.all(np.abs(ref_t[mismatch] - np.round(ref_t[mismatch])) < 1e-3)
+    # D-22: nearest step, index = round(t*T) - 1, computed in float64
+    ref = np.clip(np.round(ref_t).astype(np.int64) - 1, 0, T - 1)
+    np.testing.assert_array_equal(ts.numpy(), ref)
     base = BASELINE["evaluation_timesteps_snr_1_to_1e4_n1000"]
-    assert (int(ts.min()), int(ts.max())) == (base["min"], base["max"])
-    assert abs(int(ts.sum()) - base["sum"]) <= int(mismatch.sum())
+    assert (int(ts.min()), int(ts.max()), int(ts.sum())) == (base["min"], base["max"], base["sum"])
 
 
-def test_achieved_snr_is_below_target(sched):
-    """Quantifies the one-step offset for the paper S/N grid (informational bounds)."""
+def test_assigned_index_is_the_nearest_step(sched):
+    """Each target S/N gets the schedule step whose diffusion time k + 1 is nearest to t(S/N)*T."""
+    snrs, ts = generate_SNR_sampling(min_snr=1, max_snr=1e4, num_timesteps=T, num_samples=1000)
+    t_scaled = SNR_to_t(snrs.double()) * T
+    assert torch.all((ts.double() + 1 - t_scaled).abs() <= 0.5 + 1e-9)
+
+
+def test_achieved_snr_is_unbiased(sched):
+    """Achieved/stated S/N on the paper grid. Before D-22: median 0.987, range 0.717-1.000 (one-sided).
+
+    Bounds are measured values: the remaining spread comes from the step size, largest at high S/N.
+    """
     snrs, ts = generate_SNR_sampling(min_snr=1, max_snr=1e4, num_timesteps=T, num_samples=1000)
     ratio = (sched["SNR"][ts].double() / snrs.double()).numpy()
-    assert np.all(ratio <= 1.0 + 1e-6)
-    assert 0.98 < np.median(ratio) < 0.995
-    assert 0.70 < ratio.min() < 0.73  # worst case at the high-S/N end, where steps are coarse
+    assert 0.999 < np.median(ratio) < 1.001
+    assert 0.80 < ratio.min() < 0.83 and 1.26 < ratio.max() < 1.29
 
 
 def test_zernet_eps_training_timesteps():
     snrs, ts = generate_SNR_sampling(min_snr=1e0, max_snr=1e4, num_timesteps=T, num_samples=8000)
-    assert ts.shape == (8000,) and int(ts.min()) == 2 and int(ts.max()) == 496
+    assert ts.shape == (8000,) and int(ts.min()) == 1 and int(ts.max()) == 495
 
 
-def test_timestep_never_reaches_T():
+def test_timestep_index_stays_in_schedule():
     _, ts = generate_SNR_sampling(min_snr=1e-6, max_snr=1e4, num_timesteps=T, num_samples=64)
     assert int(ts.max()) <= T - 1
+    _, ts = generate_SNR_sampling(min_snr=1e6, max_snr=1e9, num_timesteps=T, num_samples=8)
+    assert int(ts.min()) == 0

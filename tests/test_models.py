@@ -75,13 +75,12 @@ class TimestepRecorder(torch.nn.Module):
         return torch.zeros_like(x)
 
 
-def test_ddpm_sampling_runs_t_reverse_steps_per_sample():
-    """A sample starting at array index t gets exactly t p_sample calls, at indices t, t-1, ..., 1.
+def test_ddpm_sampling_runs_t_plus_one_reverse_steps_per_sample():
+    """A sample at array index t gets t + 1 p_sample calls, at indices t, t-1, ..., 0 (D-22).
 
-    Array index k holds diffusion time k + 1 (test_schedules.py), and p_sample at index k maps
-    x_{k+1} -> x_k. Index 0 (the final, noise-free step x_1 -> x_0) is never applied, so the output is
-    x_1: one step short, with residual noise of std sqrt(posterior_variance[1]) ~ 4.7e-3 in units of
-    the [0, 1]-normalized PSF (R-26).
+    Array index k holds diffusion time k + 1 (test_schedules.py) and p_sample at index k maps
+    x_{k+1} -> x_k, so the last call, at index 0, is the noise-free step x_1 -> x_0. Before D-22 the
+    loop stopped after index 1 and returned x_1.
     """
     sched = build_beta_schedule(1000, "cosine")
     recorder = TimestepRecorder()
@@ -91,12 +90,59 @@ def test_ddpm_sampling_runs_t_reverse_steps_per_sample():
     torch.manual_seed(0)
     out = diff.ddpm_sampling(x, t)
     assert out.shape == x.shape
-    assert len(recorder.seen) == 12  # loop length = max(t)
+    assert len(recorder.seen) == 13  # loop length = max(t) + 1
     seen = torch.cat(recorder.seen).tolist()
-    assert sorted(seen) == sorted([1] + list(range(1, 6)) + list(range(1, 13)))
-    assert 0 not in seen
-    assert torch.equal(out[0], x[0])  # t = 0 samples are returned untouched
+    assert sorted(seen) == sorted(list(range(0, 2)) + list(range(0, 6)) + list(range(0, 13)) + [0])
+    # Index-0 sample: one deterministic step, x / sqrt(alpha_0) with zero predicted noise.
+    torch.testing.assert_close(out[0], x[0] * sched["sqrt_recip_alphas"][0])
     assert torch.equal(t, torch.tensor([0, 1, 5, 12]))  # inputs are not modified in place
+
+
+class OracleDenoiser(torch.nn.Module):
+    """Predicts the noise exactly from a known x0: eps = (x_t - sqrt(abar) x0) / sqrt(1 - abar)."""
+
+    def __init__(self, x0, sched):
+        super().__init__()
+        self.x0, self.sched = x0, sched
+
+    def forward(self, xt, t, return_features=False):
+        a = self.sched["sqrt_alphas_cumprod"][t].view(-1, 1, 1, 1)
+        b = self.sched["sqrt_one_minus_alphas_cumprod"][t].view(-1, 1, 1, 1)
+        return (xt - a * self.x0) / b
+
+
+def float64_schedule():
+    """The constants ddpm_sampling uses, derived consistently in float64 from the cosine betas.
+
+    build_beta_schedule computes them in float32, where 1 - alpha_bar_0 (about 4e-5) carries a 3e-3
+    relative error, too coarse for an exact identity check.
+    """
+    betas = build_beta_schedule(1000, "cosine")["betas"].double()
+    alphas = 1 - betas
+    ab = torch.cumprod(alphas, 0)
+    ab_prev = torch.cat([torch.ones(1, dtype=ab.dtype), ab[:-1]])
+    return {"betas": betas, "sqrt_alphas_cumprod": ab.sqrt(), "sqrt_one_minus_alphas_cumprod": (1 - ab).sqrt(),
+            "sqrt_recip_alphas": alphas.rsqrt(), "posterior_variance": betas * (1 - ab_prev) / (1 - ab)}
+
+
+@pytest.mark.parametrize("start", [0, 3, 40])
+def test_ddpm_with_oracle_denoiser_returns_x0(start):
+    """With the exact noise, the last (index-0) step lands on x0 exactly, whatever noise was added on
+    the way: x_0 = (x_1 - beta_0 eps / sqrt(1 - abar_0)) / sqrt(alpha_0) = x0, since abar_0 = alpha_0.
+    Fails without the index-0 step (D-22)."""
+    torch.manual_seed(0)
+    x0 = torch.rand(3, 1, 8, 8, dtype=torch.float64)
+    t = torch.full((3,), start)
+    exact = float64_schedule()
+    diff = GaussianDiffusion(denoiser=OracleDenoiser(x0, exact), constants_dict=exact, num_timesteps=1000,
+                             device="cpu")
+    torch.testing.assert_close(diff.ddpm_sampling(diff.q_sample(x0, t), t), x0, rtol=0, atol=1e-9)
+    # Production float32 constants: same result to ~1e-5 of the normalized PSF range (measured).
+    prod = build_beta_schedule(1000, "cosine")
+    x0f = x0.float()
+    diff = GaussianDiffusion(denoiser=OracleDenoiser(x0f, prod), constants_dict=prod, num_timesteps=1000,
+                             device="cpu")
+    torch.testing.assert_close(diff.ddpm_sampling(diff.q_sample(x0f, t), t), x0f, rtol=0, atol=5e-5)
 
 
 def test_ddpm_sampling_is_seed_deterministic_on_cpu():
