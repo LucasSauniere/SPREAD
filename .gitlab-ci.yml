@@ -1,0 +1,28 @@
+# Minimal CI for SPREAD: install the locked CPU environment and run the characterization tests.
+# No private data, no GPU, no network access beyond package downloads. About 1 minute of tests on a
+# laptop CPU, plus the environment download (torch 2.3.1 CPU wheel, ~200 MB).
+#
+# The image is pinned by digest; it is the pixi version (0.68.1) that wrote pixi.lock (version 7).
+
+stages:
+  - test
+
+tests-cpu:
+  stage: test
+  image: ghcr.io/prefix-dev/pixi:0.68.1-noble@sha256:558327892d9959ccd0e7116c3c100f6b8389d5979aecb9421a1a860e7c1a6281
+  variables:
+    PIXI_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pixi"
+    OMP_NUM_THREADS: "4"
+  cache:
+    key:
+      files:
+        - pixi.lock
+    paths:
+      - .cache/pixi
+  script:
+    - pixi install --locked -e default
+    - pixi list -e default --explicit
+    - pixi run --locked -e default pytest -q -rxX
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
