@@ -1,0 +1,53 @@
+# Package metadata for SPREAD. This file is the only source of the package's name, version and
+# runtime requirements; pixi.toml builds the locked environments on top of it.
+#
+# Versions are pinned to the most complete record of the environment the paper models were trained
+# in: the package listing of marcloudgpu01:/share/users/sauniere/micromamba/envs/spread_env
+# (conda-meta mtime 2025-04-04; release/datasets/evidence/gpu_spread_env_packages.txt in the release
+# workspace). Python 3.10 and torch 2.3.1 are decision D-10. Only Python 3.10 on linux-64 is tested.
+
+[build-system]
+requires = ["setuptools==75.1.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spread"
+dynamic = ["version"]
+description = "Smart Psf Reconstruction and Estimation with Aberration-guided Diffusion"
+license = { text = "MIT" }
+authors = [
+    { name = "Lucas Sauniere", email = "sauniere@cppm.in2p3.fr" },
+    { name = "Julien Zoubian", email = "zoubian@cppm.in2p3.fr" },
+]
+keywords = ["point spread function", "generative models", "diffusion models", "deep learning"]
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    # torch and torchvision come from the CPU or CUDA wheel index chosen in pixi.toml.
+    "torch==2.3.1",
+    "torchvision==0.18.1",
+    "kornia==0.8.0",
+    "torchmetrics==1.4.3",
+    "einops==0.8.0",
+    "numpy==2.2.3",
+    "scipy==1.14.1",
+    "h5py==3.12.1",
+    "matplotlib==3.10.1",
+    "tqdm==4.66.5",
+    "astropy==6.1.7",
+    # poppy >= 1.1.2 silently drops the Zernike aberrations of SPREAD's vendored PSFcraft copy
+    # (spread/psfcraft overrides only _get_optical_system). Do not raise this pin.
+    "poppy==1.1.1",
+]
+
+[tool.setuptools.dynamic]
+version = { attr = "spread.version.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["spread*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+markers = [
+    "slow: takes more than a few seconds on a laptop CPU",
+]

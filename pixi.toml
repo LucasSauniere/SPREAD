@@ -1,14 +1,48 @@
+# Locked environments for SPREAD (decision D-10: Python 3.10 + torch 2.3.1, managed with pixi).
+# Package requirements and their exact versions live in pyproject.toml; this file only selects the
+# Python interpreter, the torch wheel index (CPU or CUDA) and the test tools. pixi.lock is committed.
+#
+#   pixi run --locked test       # CPU environment: CI, laptops, mardec nodes
+#   pixi install --locked -e cuda   # GPU nodes (marcloudgpu): CUDA 12.1 wheels from PyPI
+#
+# The dataset-generation workflow has its own environment (dataset_generation/pixi.toml), because
+# PSFcraft needs Python >= 3.11.
+
 [workspace]
+name = "spread"
 authors = ["Julien Zoubian <zoubian@cppm.in2p3.fr>"]
 channels = ["conda-forge"]
-name = "spread"
 platforms = ["linux-64"]
-version = "0.1.0"
-
-[tasks]
 
 [dependencies]
-python = ">=3.13.5,<3.14"
-h5py = ">=3.14.0,<4"
-numpy = ">=2.3.1,<3"
-astropy = ">=7.1.0,<8"
+python = "==3.10.15"
+
+[pypi-dependencies]
+spread = { path = ".", editable = true }
+# Transitive dependencies held at the versions of the 2025 GPU env. pyparsing >= 3.3 also floods
+# matplotlib 3.10.1 with deprecation warnings.
+pyparsing = "==3.2.0"
+kornia-rs = "==0.1.8"
+
+[feature.cpu.pypi-dependencies]
+torch = { version = "==2.3.1", index = "https://download.pytorch.org/whl/cpu" }
+torchvision = { version = "==0.18.1", index = "https://download.pytorch.org/whl/cpu" }
+
+[feature.cuda.pypi-dependencies]
+# The default PyPI wheels of torch 2.3.1 are built against CUDA 12.1, as in the 2025 GPU env.
+torch = "==2.3.1"
+torchvision = "==0.18.1"
+nvidia-nvjitlink-cu12 = "==12.6.77"  # transitive; version of the 2025 GPU env
+
+[feature.cuda.system-requirements]
+cuda = "12.1"
+
+[feature.test.dependencies]
+pytest = "==8.3.4"
+
+[feature.test.tasks]
+test = "pytest -q"
+
+[environments]
+default = { features = ["cpu", "test"], solve-group = "cpu" }
+cuda = { features = ["cuda", "test"], solve-group = "cuda" }
