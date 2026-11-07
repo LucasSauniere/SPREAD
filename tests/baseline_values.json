@@ -44,9 +44,9 @@
   "sha256_int64": "bd2b87f2eeb8813eb21491bcfcab79a6a3903aab56354eeefcc38eb356140a4d"
  },
  "parameter_counts_img32_J28": {
-  "_note": "Architectures built by get_default_task_configs for 32x32 PSFs and 27 targets. A change breaks loading of released checkpoints.",
+  "_note": "Architectures built by get_default_task_configs for 32x32 PSFs and 27 targets. A change breaks loading of released checkpoints. ZerNet includes the paper-era BatchNorm2d(32) restored by D-21 (481,787 without it).",
   "UNet(dim=32, dim_mults=(1,2,4), channels=1)": 4066253,
   "StepNet(image_size=32)": 2190337,
-  "ZerNet(num_classes=27, img_size=32)": 481787
+  "ZerNet(num_classes=27, img_size=32)": 481851
  }
 }

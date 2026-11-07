@@ -842,17 +842,16 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
         classifier_optimizer_0 = torch.optim.Adam(classifier_0.parameters(), lr=lr_dict[psf_reader.oversampled])
         classifier_scheduler_0 = torch.optim.lr_scheduler.ReduceLROnPlateau(classifier_optimizer_0, mode='min', factor=0.5, patience=5, )   
         # criterion_0 = torch.nn.MSELoss()
+        # Paper-era loss and epochs (D-21, as at 1d5c0c3): RMSE, 100 epochs.
         from spread.pytorch_utils import RMSELoss
-        # criterion_0 = RMSELoss()
-        import torch.nn as nn
-        criterion_0 = nn.MSELoss()
+        criterion_0 = RMSELoss()
 
         task_configs["ZerNet0"] = {"model": classifier_0} if load_models_only else { # Conditional config
             "model": classifier_0,
             "optimizer": classifier_optimizer_0, # Include optimizer if not load_models_only
             "scheduler": classifier_scheduler_0,
             "criterion": criterion_0,
-            "num_epochs": 200, # ... and other training parameters
+            "num_epochs": 100, # ... and other training parameters
             "enable_early_stopping": True,
             "early_stopping_patience": 30,
             "early_stopping_delta": 2e-5,
@@ -868,7 +867,8 @@ def get_default_task_configs(psf_reader, task_names=None, device="cuda", load_mo
         criterion = RMSELoss()
 
         # Train ZerNet to be robust for mistakes in the timesteps estimation.
-        all_timesteps_residuals = torch.rand(psf_reader.num_samples_train) * 20
+        # Paper-era range (D-21, as at 1d5c0c3): residual timesteps 0..49.
+        all_timesteps_residuals = torch.rand(psf_reader.num_samples_train) * 50
         all_timesteps_residuals = all_timesteps_residuals.long()
 
         task_configs["ZerNet"] = {"model": classifier} if load_models_only else { # Conditional config

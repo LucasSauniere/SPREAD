@@ -48,17 +48,19 @@ def test_zernet_output_shape_and_tanhsecure_bound():
     net = ZerNet(num_classes=27, img_size=32)
     assert net.flattened_size == 1600  # paper section_3_methods: "from 1600 to 256 neurons"
     with torch.no_grad():
-        # Large inputs saturate the head: outputs bounded by 1.2 (paper Eq. TanhSecure)
         out = net(1e4 * torch.randn(8, 1, 32, 32))
+        saturated = net.fcs[-1](1e4 * torch.randn(8, 27))  # TanhSecure alone (paper Eq. TanhSecure)
     assert out.shape == (8, 27)
-    assert out.abs().max().item() == pytest.approx(1.2, rel=1e-6)  # saturated, at float32 precision
+    assert out.abs().max().item() <= 1.2 * (1 + 1e-6)
+    assert saturated.abs().max().item() == pytest.approx(1.2, rel=1e-6)  # float32 precision
 
 
-@pytest.mark.xfail(strict=True, reason="R-27: paper section_3_methods says the first convs use batch norm and ReLU; "
-                                       "3d20990 (2025-10-27, after the paper runs) commented both out. D-21 open.")
 def test_zernet_backbone_matches_paper_description():
+    """Paper section_3_methods: 3x3 conv (32 ch) with batch norm and ReLU, 3x3 conv (32 ch), max-pool,
+    two 3x3 convs (64 ch), max-pool. Restored from the paper-era code 1d5c0c3 (D-21, R-27)."""
     net = ZerNet(num_classes=27, img_size=32)
-    assert any(isinstance(m, torch.nn.BatchNorm2d) for m in net.cvs)
+    kinds = [type(m).__name__ for m in net.cvs]
+    assert kinds == ["Conv2d", "BatchNorm2d", "ReLU", "Conv2d", "MaxPool2d", "Conv2d", "Conv2d", "MaxPool2d"]
 
 
 class TimestepRecorder(torch.nn.Module):

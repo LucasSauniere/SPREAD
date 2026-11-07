@@ -21,11 +21,10 @@ def loaders(paper_reader):
 
 
 def test_default_hyperparameters_match_d08_table(loaders):
-    """The hyper-parameters D-08 says the retraining keeps (spread/trainer.py:785-950), as on poc today.
+    """Training configuration of the D-08 retraining: the paper-era values of 1d5c0c3 (D-21).
 
-    These are *not* the paper-era values: commits 15d49a1 (2025-07-17) and 3d20990 (2025-10-27) changed
-    ZerNet0 (RMSE/100 epochs -> MSE/200), ZerNet's residual timesteps (t < 50 -> t < 20) and removed
-    ZerNet's BatchNorm + ReLU. Which configuration the retraining uses is open decision D-21.
+    15d49a1 (2025-07-17) and 3d20990 (2025-10-27) had changed ZerNet0 to MSE/200 epochs, ZerNet's
+    residual timesteps to t < 20 and removed ZerNet's BatchNorm + ReLU; D-21 restored all three.
     """
     reader = loaders[0]
     cfg = get_default_task_configs(reader, task_names=ALL_TASKS, device="cpu")
@@ -33,7 +32,7 @@ def test_default_hyperparameters_match_d08_table(loaders):
     expected = {  # epochs, criterion, lr, scheduler, early stopping (enabled, patience, delta)
         "Diffusion": (80, torch.nn.SmoothL1Loss, 1e-3, torch.optim.lr_scheduler.StepLR, (True, 70, 1e-5)),
         "StepNet": (30, RMSELoss, 1e-3, torch.optim.lr_scheduler.StepLR, (False, 20, 1e-5)),
-        "ZerNet0": (200, torch.nn.MSELoss, 1e-3, torch.optim.lr_scheduler.ReduceLROnPlateau, (True, 30, 2e-5)),
+        "ZerNet0": (100, RMSELoss, 1e-3, torch.optim.lr_scheduler.ReduceLROnPlateau, (True, 30, 2e-5)),
         "ZerNet": (100, RMSELoss, 1e-3, torch.optim.lr_scheduler.ReduceLROnPlateau, (True, 30, 2e-5)),
         "ZerNet_eps": (200, RMSELoss, 1e-3, torch.optim.lr_scheduler.ReduceLROnPlateau, (True, 30, 2e-5)),
     }
@@ -52,12 +51,13 @@ def test_default_hyperparameters_match_d08_table(loaders):
 
 
 def test_zernet_training_timesteps(loaders):
-    """ZerNet sees q_sample at t < 20 (robustness to denoising residuals); ZerNet_eps the S/N grid."""
+    """ZerNet sees q_sample at t < 50 (paper era, D-21; robustness to denoising residuals); ZerNet_eps
+    the S/N grid."""
     reader = loaders[0]
     cfg = get_default_task_configs(reader, task_names=["Diffusion", "ZerNet", "ZerNet_eps"], device="cpu")
     t_zn = cfg["ZerNet"]["all_timesteps"]
     assert t_zn.shape == (reader.num_samples_train,) and t_zn.dtype == torch.int64
-    assert int(t_zn.min()) >= 0 and int(t_zn.max()) <= 19
+    assert int(t_zn.min()) >= 0 and int(t_zn.max()) <= 49
     t_eps = cfg["ZerNet_eps"]["all_timesteps"]
     assert t_eps.shape == (reader.num_samples_train,) and int(t_eps.max()) <= 999
 
