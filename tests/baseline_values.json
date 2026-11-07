@@ -1,0 +1,52 @@
+{
+ "_provenance": {
+  "purpose": "Characterization baseline of SPREAD before refactoring (release prompt 03). Values that a behaviour-preserving refactor must keep exactly or within the tolerances stated in the tests.",
+  "recorded": "2026-11-07",
+  "branch_base": "poc a9c17d4",
+  "environment": "pixi.lock 'default' environment: Python 3.10.15, torch 2.3.1+cpu, numpy 2.2.3, linux-64",
+  "host": "maintainer laptop (Intel i5-11500H), torch intra-op threads = 1",
+  "command": "pixi run --locked python <script>, script logic mirrored in tests/test_split.py, tests/test_schedules.py, tests/test_models.py"
+ },
+ "paper_split": {
+  "_note": "torch.manual_seed(1); torch.utils.data.random_split(range(10000), [8000, 1000, 1000]). Indices are positions in the scale=0.1 subset (parent row = 10 * index). The second subset is used as validation and the third as test by every script (R-09).",
+  "torch_version": "2.3.1",
+  "train": {
+   "size": 8000,
+   "first_indices": [5845, 4470, 9002, 5321, 1463],
+   "sha256_int64": "b8cd7c5896a740ad0eb33106bcede7c45a0a84bfc834d3241fa58d0e7c7494f8"
+  },
+  "val_second_subset": {
+   "size": 1000,
+   "first_indices": [9975, 4517, 9865, 2280, 2775],
+   "sha256_int64": "6d687a6b45b020b18930f1107aa65b5be5f3f8c25d4cf274541583904c83a8af"
+  },
+  "test_third_subset": {
+   "size": 1000,
+   "first_indices": [9543, 8451, 9892, 1183, 2343],
+   "sha256_int64": "e79ea00d8574ac49efdff898891c88e36cf3033798d232fce94d7e56ad4433a6"
+  }
+ },
+ "cosine_schedule_T1000": {
+  "_note": "build_beta_schedule(1000, 'cosine'), float32 constants.",
+  "alphas_cumprod[0]": 0.9999586939811707,
+  "alphas_cumprod[499]": 0.4938434660434723,
+  "alphas_cumprod[998]": 2.428766265438753e-06,
+  "alphas_cumprod[999]": 2.4287349909002387e-09,
+  "betas[0]": 4.128422369831242e-05,
+  "betas[999]": 0.9990000128746033,
+  "posterior_variance[1]": 2.1797024601255544e-05
+ },
+ "evaluation_timesteps_snr_1_to_1e4_n1000": {
+  "_note": "generate_SNR_sampling(1, 1e4, 1000, 1000), as in runs/spread/2_Test.py for the 1,000 test PSFs. The hash is informational: it was recorded on one CPU; the test checks agreement with a float64 reference instead.",
+  "min": 2,
+  "max": 496,
+  "sum": 118858,
+  "sha256_int64": "bd2b87f2eeb8813eb21491bcfcab79a6a3903aab56354eeefcc38eb356140a4d"
+ },
+ "parameter_counts_img32_J28": {
+  "_note": "Architectures built by get_default_task_configs for 32x32 PSFs and 27 targets. A change breaks loading of released checkpoints.",
+  "UNet(dim=32, dim_mults=(1,2,4), channels=1)": 4066253,
+  "StepNet(image_size=32)": 2190337,
+  "ZerNet(num_classes=27, img_size=32)": 481787
+ }
+}
