@@ -37,11 +37,11 @@
   "posterior_variance[1]": 2.1797024601255544e-05
  },
  "evaluation_timesteps_snr_1_to_1e4_n1000": {
-  "_note": "generate_SNR_sampling(1, 1e4, 1000, 1000), as in runs/spread/2_Test.py for the 1,000 test PSFs, with the D-22 nearest-step mapping (index = round(t*T) - 1, float64). Before D-22: min 2, max 496, sum 118858, sha256 bd2b87f2eeb8813eb21491bcfcab79a6a3903aab56354eeefcc38eb356140a4d.",
+  "_note": "generate_SNR_sampling(1, 1e4, 1000, 1000), as in runs/spread/2_Test.py for the 1,000 test PSFs, with the D-22 mapping (index = floor(t*T) - 1, float64; round down as for StepNet). The nearest-step variant of 4899555 (round(t*T) - 1) gave sum 118343. Before D-22: min 2, max 496, sum 118858, sha256 bd2b87f2eeb8813eb21491bcfcab79a6a3903aab56354eeefcc38eb356140a4d.",
   "min": 1,
   "max": 495,
-  "sum": 118343,
-  "sha256_int64": "b922242dbd9ed157cc3b0a228335b67acb07a7dc2fb178b4bfa1ea869de0f65e"
+  "sum": 117858,
+  "sha256_int64": "4fb6d786101a65474f39d8bff074014f6e3e204cc90388168b4f5c6833764f10"
  },
  "parameter_counts_img32_J28": {
   "_note": "Architectures built by get_default_task_configs for 32x32 PSFs and 27 targets. A change breaks loading of released checkpoints. ZerNet includes the paper-era BatchNorm2d(32) restored by D-21 (481,787 without it).",

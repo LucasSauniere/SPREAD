@@ -70,11 +70,13 @@ def generate_SNR_sampling(min_snr = 1 , max_snr = 1e4, num_timesteps = 1000, num
     batch_snrs = batch_snrs.flip(0) # Flip so that timestep is in increasing order
     
     # Schedule array index k holds diffusion time k + 1 (alphas_cumprod[k] = f((k+1)/T) / f(0)), so the
-    # step nearest to continuous time t*T is index round(t*T) - 1 (D-22). Computed in float64 so the
-    # rounding does not depend on float32 rounding of acos. Before D-22 the index was floor(t*T), one
-    # step too late: the image S/N was below the requested S/N (median ratio 0.987, worst 0.717).
+    # continuous index of time t*T is t*T - 1 (D-22). It is rounded down, as predict_spread rounds down
+    # StepNet's continuous estimate: index = floor(t*T) - 1, so the image S/N is at or above the
+    # requested S/N (median ratio 1.012, max 1.58 at S/N 1e4). Computed in float64 so the rounding does
+    # not depend on float32 rounding of acos. Before D-22 the index was floor(t*T), one step too late:
+    # the image S/N was below the requested S/N (median ratio 0.987, worst 0.717).
     batch_timesteps = SNR_to_t(batch_snrs.double())*num_timesteps
-    batch_timesteps = torch.round(batch_timesteps).long() - 1
+    batch_timesteps = torch.floor(batch_timesteps).long() - 1
     batch_timesteps = batch_timesteps.clamp(0, num_timesteps - 1)
 
     return batch_snrs,batch_timesteps

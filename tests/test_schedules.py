@@ -131,29 +131,32 @@ def test_evaluation_timesteps_match_float64_reference():
     np.testing.assert_allclose(snrs.numpy(), ref_snrs, rtol=1e-5)
     assert ts.dtype == torch.int64
     assert torch.all(ts[1:] >= ts[:-1])
-    # D-22: nearest step, index = round(t*T) - 1, computed in float64
-    ref = np.clip(np.round(ref_t).astype(np.int64) - 1, 0, T - 1)
+    # D-22: index = floor(t*T) - 1 (round down, as for StepNet), computed in float64
+    ref = np.clip(np.floor(ref_t).astype(np.int64) - 1, 0, T - 1)
     np.testing.assert_array_equal(ts.numpy(), ref)
     base = BASELINE["evaluation_timesteps_snr_1_to_1e4_n1000"]
     assert (int(ts.min()), int(ts.max()), int(ts.sum())) == (base["min"], base["max"], base["sum"])
 
 
-def test_assigned_index_is_the_nearest_step(sched):
-    """Each target S/N gets the schedule step whose diffusion time k + 1 is nearest to t(S/N)*T."""
+def test_assigned_index_is_the_last_step_not_after_t(sched):
+    """Each target S/N gets the latest schedule step whose diffusion time k + 1 is <= t(S/N)*T (round
+    down, D-22): never noisier than requested, and less than one step cleaner."""
     snrs, ts = generate_SNR_sampling(min_snr=1, max_snr=1e4, num_timesteps=T, num_samples=1000)
     t_scaled = SNR_to_t(snrs.double()) * T
-    assert torch.all((ts.double() + 1 - t_scaled).abs() <= 0.5 + 1e-9)
+    lag = t_scaled - (ts.double() + 1)
+    assert torch.all((lag >= 0) & (lag < 1))
 
 
-def test_achieved_snr_is_unbiased(sched):
-    """Achieved/stated S/N on the paper grid. Before D-22: median 0.987, range 0.717-1.000 (one-sided).
+def test_achieved_snr_is_at_least_the_stated_snr(sched):
+    """Achieved/stated S/N on the paper grid. Before D-22: median 0.987, range 0.717-1.000 (below the
+    stated S/N). After D-22 (round down): median 1.012, range 1.000-1.58 (at or above it).
 
-    Bounds are measured values: the remaining spread comes from the step size, largest at high S/N.
+    Bounds are measured values: the spread comes from the step size, largest at high S/N (1e4: t*T = 2.26).
     """
     snrs, ts = generate_SNR_sampling(min_snr=1, max_snr=1e4, num_timesteps=T, num_samples=1000)
     ratio = (sched["SNR"][ts].double() / snrs.double()).numpy()
-    assert 0.999 < np.median(ratio) < 1.001
-    assert 0.80 < ratio.min() < 0.83 and 1.26 < ratio.max() < 1.29
+    assert 1.010 < np.median(ratio) < 1.014
+    assert 1.0 - 1e-6 < ratio.min() < 1.001 and 1.57 < ratio.max() < 1.59
 
 
 def test_zernet_eps_training_timesteps():
