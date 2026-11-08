@@ -165,14 +165,25 @@ def test_estimation_file_schema(loaders, tmp_path):
     assert loaded["metadata"]["snrs"]["array"].tolist() == snrs.tolist()
 
 
-@pytest.mark.xfail(strict=True, raises=RuntimeError,
-                   reason="R-28: predict_spread clamps StepNet's estimate to [0, T] instead of [0, T-1]; t = 1000 "
-                          "indexes past the 1000-entry schedule")
-def test_stepnet_estimate_at_upper_bound_is_usable(loaders):
+def test_stepnet_estimate_beyond_schedule_is_clamped_to_last_index(loaders, monkeypatch):
+    """An estimate >= T (here 2 * T) is clamped to the last schedule index T - 1, as in generate_SNR_sampling.
+    Before the R-28 fix the clamp was [0, T] and index T crashed the sampler with a RuntimeError.
+    The sampler is replaced by a recorder (1,000 real reverse steps take minutes on CPU)."""
     reader, train, val, test = loaders
     torch.manual_seed(7)
     trainer = _inference_trainer(reader, train, val, stepnet_output=2.0)
-    trainer.predict_spread(test, batch_t=torch.tensor([1, 1, 1, 1]), psf_reader=reader, reconstruction=False)
+    diffusion = trainer.task_configs["Diffusion"]["model"]
+    seen = []
+
+    def recorder(x, t, clip_denoised=True):
+        seen.append(t.clone())
+        assert int(t.max()) < diffusion.num_timesteps  # a valid schedule index
+        return x
+
+    monkeypatch.setattr(diffusion, "ddpm_sampling", recorder)
+    out = trainer.predict_spread(test, batch_t=torch.tensor([1, 1, 1, 1]), psf_reader=reader, reconstruction=False)
+    assert seen[1].tolist() == [999] * 4  # second call: the StepNet estimate
+    torch.testing.assert_close(out[12], torch.full((4,), 999.0))
 
 
 @pytest.mark.xfail(strict=True, raises=KeyError,

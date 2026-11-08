@@ -560,7 +560,11 @@ class Trainer_Spread(nn.Module):
 
         # Use the timestep estimator to predict the timesteps
         predicted_timesteps = timestep_estimator(noisy_images) * num_timesteps
-        predicted_timesteps = torch.clamp(predicted_timesteps, 0, num_timesteps)  # Clamp to [0, num_timesteps]
+        # StepNet regresses index/T (training target batch_t / num_timesteps), so the estimate times T is a
+        # continuous schedule index; it is rounded down by .long() below. Clamp to the last index T - 1, as
+        # generate_SNR_sampling does: index T does not exist (R-28; before, the clamp was [0, T] and an
+        # estimate >= T crashed the sampler).
+        predicted_timesteps = torch.clamp(predicted_timesteps, 0, num_timesteps - 1)
         predicted_timesteps_copy = predicted_timesteps.clone()
 
         print("\n1st processing step : Denoising PSFs")
